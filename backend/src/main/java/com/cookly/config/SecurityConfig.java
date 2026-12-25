@@ -61,6 +61,19 @@ public class SecurityConfig {
                     auth.requestMatchers(CorsUtils::isPreFlightRequest).permitAll();
                     auth.requestMatchers(HttpMethod.GET, "/api/v1/health").permitAll();
                     auth.requestMatchers(HttpMethod.GET, "/api/v1/auth/csrf").permitAll();
+                    auth.requestMatchers(
+                            HttpMethod.GET,
+                            "/api/v1/categories",
+                            "/api/v1/categories/{slug}",
+                            "/api/v1/ingredients",
+                            "/api/v1/recipes",
+                            "/api/v1/recipes/{slugOrId}",
+                            "/api/v1/recipes/{id}/cooking-mode"
+                    ).permitAll();
+                    auth.requestMatchers(
+                            HttpMethod.POST,
+                            "/api/v1/recipes/search/smart-ingredients"
+                    ).permitAll();
                     auth.requestMatchers("/actuator/health", "/actuator/health/**").permitAll();
                     auth.requestMatchers("/actuator/**").hasRole("ADMIN");
                     if (swaggerUiEnabled) {
@@ -87,6 +100,7 @@ public class SecurityConfig {
                             "/api/v1/auth/logout-all",
                             "/api/v1/auth/password/change"
                     ).authenticated();
+                    auth.requestMatchers("/api/v1/media/**").authenticated();
                     auth.requestMatchers("/api/v1/admin/**").hasRole("ADMIN");
                     auth.anyRequest().authenticated();
                 })

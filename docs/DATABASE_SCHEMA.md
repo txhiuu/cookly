@@ -1,7 +1,7 @@
 # DATABASE SCHEMA DESIGN – COOKLY
 
-> **Cập nhật:** Batch 02 – WP04-C2 (`V4__add_user_auth_version.sql`).  
-> **Phạm vi triển khai Flyway hiện tại (WP02 + WP04-C2):** Đã triển khai 4 migration `V1` (User & Auth), `V2` (Category, Ingredient & Tag), `V3` (Recipe Core), và `V4` (bổ sung `users.auth_version` cho cơ chế vô hiệu hóa Access Token tức thời khi đổi/đặt lại mật khẩu).  
+> **Cập nhật:** Batch 02 – WP07-D (`V6__init_media_assets_schema.sql` — không tạo `V7`).  
+> **Phạm vi triển khai Flyway hiện tại (WP02 + WP04-C2 + WP04-E2.2..E2.4 + WP07-B..D):** Đã triển khai 6 migration `V1` (User & Auth), `V2` (Category, Ingredient & Tag), `V3` (Recipe Core), `V4` (bổ sung `users.auth_version` cho vô hiệu hóa Access Token tức thời), `V5` (bảng `rate_limit_buckets` Token Bucket cho Distributed Rate Limiting, alert suppression & scheduled batch cleanup), và **`V6` (bảng `media_assets` quản lý vòng đời & outbox ảnh Cloudinary phía backend)** *(đã tích hợp đầy đủ staging `WP07-C` và lifecycle binding / scheduler cleanup `WP07-D` trên `cookly_test`; giữ nguyên `V1`–`V6`, hoãn `V7` theo `ADR-031`; `cookly_db` vẫn giữ nguyên `V1`–`V3`)*.  
 > **Phạm vi chưa triển khai:** Các bảng Engagement (`favorites`, `reviews`, `comments`, `community_*`), Planner (`meal_plans`, `shopping_*`), `notifications`, `moderation_*`, `user_devices`, `import_*` sẽ được tạo migration tương ứng ở các Batch/WP tiếp theo.
 
 ---
@@ -34,6 +34,7 @@ erDiagram
     users ||--o{ auth_verification_tokens : "verifies"
     users ||--o{ recipes : "authors"
     users ||--o{ recipes : "reviews"
+    users ||--o{ media_assets : "uploads"
 
     categories ||--o{ recipes : "classifies"
     recipes ||--o| recipe_nutrition : "has"
@@ -138,6 +139,24 @@ Nền tảng lưu token băm dùng một lần cho xác minh email và quên/đ�
 | `used_at` | `TIMESTAMPTZ` | Nullable |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` |
 
+#### Bảng `rate_limit_buckets` (`V5__init_rate_limit_schema.sql`)
+Lưu trạng thái **Token Bucket** phân tán cho nhiều backend instance; chỉ lưu khóa giả danh băm `HMAC-SHA256`, tuyệt đối không lưu IP, email, mật khẩu hay token nguyên bản.
+| Cột | Kiểu dữ liệu | Ràng buộc & Mô tả |
+| :--- | :--- | :--- |
+| `bucket_key` | `VARCHAR(192)` | PK (`<policy_name>:<scope>:<hmac_sha256_hex>`) |
+| `policy_name` | `VARCHAR(64)` | `NOT NULL`, `CHECK (LENGTH(TRIM(policy_name)) > 0)` |
+| `policy_version` | `INTEGER` | `NOT NULL DEFAULT 1`, `CHECK (policy_version >= 1)` (reset an toàn khi đổi policy) |
+| `capacity` | `NUMERIC(18,6)` | `NOT NULL`, `CHECK (capacity > 0)` |
+| `refill_rate_per_second` | `NUMERIC(18,6)` | `NOT NULL`, `CHECK (refill_rate_per_second > 0)` |
+| `tokens` | `NUMERIC(18,6)` | `NOT NULL`, `CHECK (tokens >= 0 AND tokens <= capacity)` |
+| `last_refilled_at` | `TIMESTAMPTZ` | `NOT NULL` |
+| `blocked_until` | `TIMESTAMPTZ` | Nullable (hạn cooldown hữu hạn nếu policy có cooldown) |
+| `expires_at` | `TIMESTAMPTZ` | `NOT NULL`, `CHECK (expires_at >= created_at)` |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` |
+
+- Indexes dọn dẹp đã kích hoạt ở `WP04-E2.4`: `idx_rate_limit_buckets_expires_at (expires_at)` phục vụ bounded batch cleanup (`ctid + ORDER BY expires_at ASC LIMIT :batchSize FOR UPDATE SKIP LOCKED`) dưới PostgreSQL `pg_try_advisory_xact_lock`, cùng `idx_rate_limit_buckets_policy_expires (policy_name, expires_at)`; bảng cũng lưu trạng thái cửa sổ triệt tiêu cảnh báo phân tán (`ALERT_*`).
+
 ---
 
 ### 3.2. Nhóm Categories, Ingredients & Tags (`V2__init_category_ingredient_tag_schema.sql`)
@@ -145,7 +164,7 @@ Nền tảng lưu token băm dùng một lần cho xác minh email và quên/đ�
 *(Kích hoạt `CREATE EXTENSION IF NOT EXISTS pg_trgm;` để phục vụ tìm kiếm tiếng Việt gần đúng).*
 
 #### Bảng `categories`
-Danh mục món ăn hỗ trợ xóa mềm và Partial Unique Index.
+Danh mục món ăn phẳng (không phân cấp `parent_id`, đã ánh xạ & kiểm chứng `ddl-auto=validate` tại `WP05-A`), hỗ trợ xóa mềm và Partial Unique Index (`ADR-028`).
 | Cột | Kiểu dữ liệu | Ràng buộc & Mô tả |
 | :--- | :--- | :--- |
 | `id` | `UUID` | PK, `DEFAULT gen_random_uuid()` |
@@ -162,7 +181,7 @@ Danh mục món ăn hỗ trợ xóa mềm và Partial Unique Index.
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` |
 
 #### Bảng `ingredients`
-Từ điển nguyên liệu chuẩn hóa và đơn vị đo hợp lệ.
+Từ điển nguyên liệu chuẩn hóa và đơn vị đo hợp lệ (tách biệt hoàn toàn `recipe_ingredients`, không sử dụng cột `slug` riêng mà dùng `code` + `normalized_name` hỗ trợ `pg_trgm` và `allowed_units` JSONB array luôn chứa `default_unit` tại `WP05-A` / `ADR-028`).
 | Cột | Kiểu dữ liệu | Ràng buộc & Mô tả |
 | :--- | :--- | :--- |
 | `id` | `UUID` | PK, `DEFAULT gen_random_uuid()` |
@@ -179,7 +198,7 @@ Từ điển nguyên liệu chuẩn hóa và đơn vị đo hợp lệ.
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` |
 
-#### Bảng `tags`
+#### Bảng `tags` *(Triển khai entity/nghiệp vụ ở `WP06 – Recipe Core`)*
 | Cột | Kiểu dữ liệu | Ràng buộc & Mô tả |
 | :--- | :--- | :--- |
 | `id` | `UUID` | PK, `DEFAULT gen_random_uuid()` |
@@ -287,6 +306,38 @@ Từ điển nguyên liệu chuẩn hóa và đơn vị đo hợp lệ.
 
 ---
 
+### 3.4. Nhóm Media Assets & Cloudinary Lifecycle (`V6__init_media_assets_schema.sql`)
+
+*(Triển khai cấu trúc ở `WP07-B` và vận hành đầy đủ ở `WP07-C`–`WP07-D`: quản lý vòng đời tài nguyên ảnh server-side trên PostgreSQL theo mô hình lease/staged/attached/outbox, kết hợp khóa dòng `FOR UPDATE SKIP LOCKED`, 3 advisory lock offsets `UPLOAD_PENDING`/`STAGED`/`DELETE_PENDING` và JSON `MediaMismatchRecoveryDetails` [`schemaVersion=1`, `<= 4096` ký tự] trong `last_error` mà không tạo phụ thuộc vòng `user` ↔ `media` hay cần migration `V7`, xem `ADR-031`).*
+
+#### Bảng `media_assets`
+| Cột | Kiểu dữ liệu | Ràng buộc & Mô tả |
+| :--- | :--- | :--- |
+| `id` | `UUID` | PK, `DEFAULT gen_random_uuid()` |
+| `public_id` | `VARCHAR(255)` | `NOT NULL`, `UNIQUE (uq_media_assets_public_id)`, `CHECK (LENGTH(TRIM(public_id)) > 0)` |
+| `secure_url` | `TEXT` | Nullable khi `UPLOAD_PENDING`; `CHECK (secure_url IS NULL OR (LENGTH(TRIM(secure_url)) > 0 AND LOWER(secure_url) LIKE 'https://%'))` |
+| `asset_scope` | `VARCHAR(30)` | `NOT NULL`, `CHECK (asset_scope IN ('RECIPE_IMAGE', 'CATEGORY_IMAGE', 'INGREDIENT_IMAGE'))` |
+| `resource_type` | `VARCHAR(20)` | `NOT NULL DEFAULT 'image'`, `CHECK (resource_type IN ('image'))` |
+| `format` | `VARCHAR(20)` | Nullable khi `UPLOAD_PENDING`; `CHECK (format IS NULL OR LENGTH(TRIM(format)) > 0)` |
+| `width` | `INTEGER` | Nullable; `CHECK (width IS NULL OR width > 0)` |
+| `height` | `INTEGER` | Nullable; `CHECK (height IS NULL OR height > 0)` |
+| `bytes` | `BIGINT` | Nullable; `CHECK (bytes IS NULL OR bytes > 0)` |
+| `uploaded_by` | `UUID` | `NOT NULL`, FK → `users(id) ON DELETE RESTRICT (fk_media_assets_uploaded_by)` |
+| `status` | `VARCHAR(25)` | `NOT NULL`, `CHECK (status IN ('UPLOAD_PENDING', 'STAGED', 'ATTACHED', 'DELETE_PENDING', 'DELETED', 'DELETE_FAILED'))` |
+| `upload_lease_expires_at` | `TIMESTAMPTZ` | Nullable; bắt buộc `NOT NULL` khi `status = 'UPLOAD_PENDING'` (`ck_media_assets_upload_pending_lease`) |
+| `staged_expires_at` | `TIMESTAMPTZ` | Nullable; bắt buộc `NOT NULL` khi `status = 'STAGED'` (`ck_media_assets_staged_expiry`) |
+| `attached_at` | `TIMESTAMPTZ` | Nullable |
+| `delete_attempts` | `INTEGER` | `NOT NULL DEFAULT 0`, `CHECK (delete_attempts >= 0)` |
+| `next_delete_attempt_at` | `TIMESTAMPTZ` | Nullable |
+| `last_error` | `TEXT` | Nullable |
+| `deleted_at` | `TIMESTAMPTZ` | Nullable |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` |
+
+- Ràng buộc tính đầy đủ metadata: `ck_media_assets_staged_attached_metadata` yêu cầu `secure_url`, `format`, `width`, `height`, `bytes` phải khác `NULL` khi `status IN ('STAGED', 'ATTACHED')`.
+
+---
+
 ## 4. Thiết kế dự kiến cho các Batch tiếp theo (Chưa triển khai migration ở WP02)
 
 *(Toàn bộ các bảng dưới đây sử dụng khóa `UUID` đồng nhất với `users.id`, `recipes.id`, `ingredients.id` khi triển khai ở Batch 04, Batch 05 và Batch 08)*:
@@ -297,7 +348,7 @@ Từ điển nguyên liệu chuẩn hóa và đơn vị đo hợp lệ.
 
 ---
 
-## 5. Chiến lược Index & Tìm kiếm (đã triển khai trong `V1` – `V3`)
+## 5. Chiến lược Index & Tìm kiếm (đã triển khai trong `V1` – `V6`)
 
 1. **Auth & Users:**
    - Case-insensitive unique index trên `users(LOWER(email))`.
@@ -312,3 +363,6 @@ Từ điển nguyên liệu chuẩn hóa và đơn vị đo hợp lệ.
    - Indexes cho lọc và quản trị: `recipes(status, created_at DESC)`, `recipes(author_id, status)`, `recipes(difficulty, cook_time_minutes)`.
    - GIN trigram index (`pg_trgm`) trên `recipes(LOWER(title) gin_trgm_ops) WHERE deleted_at IS NULL`.
    - Index kép `recipe_ingredients(ingredient_id, recipe_id)` phục vụ Smart Ingredient Search.
+4. **Media Assets (`V6`):**
+   - Partial indexes dọn dẹp & retry outbox: `idx_media_assets_upload_pending_lease (status, upload_lease_expires_at) WHERE status = 'UPLOAD_PENDING'`, `idx_media_assets_staged_expires (status, staged_expires_at) WHERE status = 'STAGED'`, `idx_media_assets_delete_pending_retry (status, next_delete_attempt_at) WHERE status = 'DELETE_PENDING'`.
+   - Index truy vấn theo chủ sở hữu & trạng thái: `idx_media_assets_uploaded_by_status (uploaded_by, status)`.

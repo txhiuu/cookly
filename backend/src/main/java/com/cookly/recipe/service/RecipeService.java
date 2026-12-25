@@ -1,0 +1,54 @@
+package com.cookly.recipe.service;
+
+import com.cookly.recipe.dto.CookingModeResponse;
+import com.cookly.recipe.dto.CreateRecipeRequest;
+import com.cookly.recipe.dto.RecipeDetailResponse;
+import com.cookly.recipe.dto.RecipeSearchCriteria;
+import com.cookly.recipe.dto.RecipeSummaryResponse;
+import com.cookly.recipe.dto.RejectRecipeRequest;
+import com.cookly.recipe.dto.SmartIngredientSearchRequest;
+import com.cookly.recipe.dto.SmartIngredientSearchResult;
+import com.cookly.recipe.dto.UpdateRecipeRequest;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
+import java.util.UUID;
+
+/**
+ * Domain service boundary for recipe authoring, moderation lifecycle, public discovery,
+ * Smart Ingredient Search, and Cooking Mode execution.
+ */
+public interface RecipeService {
+
+    RecipeDetailResponse createUserRecipe(UUID currentUserId, CreateRecipeRequest request);
+
+    RecipeDetailResponse createAdminRecipe(UUID adminUserId, CreateRecipeRequest request);
+
+    RecipeDetailResponse updateUserRecipe(UUID recipeId, UUID currentUserId, UpdateRecipeRequest request);
+
+    RecipeDetailResponse updateAdminRecipe(UUID recipeId, UUID adminUserId, UpdateRecipeRequest request);
+
+    RecipeDetailResponse submitForReview(UUID recipeId, UUID currentUserId);
+
+    RecipeDetailResponse publishRecipe(UUID recipeId, UUID adminUserId);
+
+    RecipeDetailResponse rejectRecipe(UUID recipeId, UUID adminUserId, RejectRecipeRequest request);
+
+    void softDeleteUserRecipe(UUID recipeId, UUID currentUserId);
+
+    void softDeleteAdminRecipe(UUID recipeId, UUID adminUserId);
+
+    RecipeDetailResponse getPublishedRecipeDetail(String slugOrId);
+
+    RecipeDetailResponse getUserRecipeDetail(UUID recipeId, UUID currentUserId);
+
+    RecipeDetailResponse getAdminRecipeDetail(UUID recipeId);
+
+    CookingModeResponse getCookingMode(UUID recipeId);
+
+    Page<RecipeSummaryResponse> searchPublishedRecipes(RecipeSearchCriteria criteria, Pageable pageable);
+
+    Page<RecipeSummaryResponse> searchAdminRecipes(RecipeSearchCriteria criteria, Pageable pageable);
+
+    Page<SmartIngredientSearchResult> smartSearchPublishedRecipes(SmartIngredientSearchRequest request, Pageable pageable);
+}

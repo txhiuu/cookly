@@ -41,7 +41,8 @@ class OpenApiProductionSpecIntegrationTest {
         assertThat(rawJson)
                 .doesNotContain(TEST_JWT_SECRET)
                 .doesNotContain(TEST_CSRF_SECRET)
-                .doesNotContain("cookly-test-only");
+                .doesNotContain("cookly-test-only")
+                .doesNotContain("CooklyUserPrincipal");
 
         JsonNode root = objectMapper.readTree(rawJson);
 
@@ -63,9 +64,18 @@ class OpenApiProductionSpecIntegrationTest {
         assertThat(bearerAuth.path("scheme").asString()).isEqualTo("bearer");
         assertThat(bearerAuth.path("bearerFormat").asString()).isEqualTo("JWT");
 
-        // Live paths contain all endpoints implemented through WP04-D
+        // Live paths contain all endpoints implemented through WP04-D, WP05-B public discovery, and WP05-C admin CRUD
         JsonNode paths = root.path("paths");
         assertThat(paths.has("/api/v1/health")).isTrue();
+        assertThat(paths.has("/api/v1/categories")).isTrue();
+        assertThat(paths.has("/api/v1/categories/{slug}")).isTrue();
+        assertThat(paths.has("/api/v1/ingredients")).isTrue();
+        assertThat(paths.has("/api/v1/admin/categories")).isTrue();
+        assertThat(paths.has("/api/v1/admin/categories/{id}")).isTrue();
+        assertThat(paths.has("/api/v1/admin/categories/{id}/status")).isTrue();
+        assertThat(paths.has("/api/v1/admin/ingredients")).isTrue();
+        assertThat(paths.has("/api/v1/admin/ingredients/{id}")).isTrue();
+        assertThat(paths.has("/api/v1/admin/ingredients/{id}/status")).isTrue();
         assertThat(paths.has("/api/v1/auth/csrf")).isTrue();
         assertThat(paths.has("/api/v1/auth/register")).isTrue();
         assertThat(paths.has("/api/v1/auth/login")).isTrue();
@@ -83,6 +93,27 @@ class OpenApiProductionSpecIntegrationTest {
         // Public endpoints & public cookie/body auth endpoints must NOT require bearerAuth
         JsonNode healthGet = paths.path("/api/v1/health").path("get");
         assertThat(healthGet.path("security").isMissingNode() || healthGet.path("security").isEmpty()).isTrue();
+
+        for (String publicDiscoveryPath : java.util.List.of(
+                "/api/v1/categories",
+                "/api/v1/categories/{slug}",
+                "/api/v1/ingredients"
+        )) {
+            JsonNode publicGet = paths.path(publicDiscoveryPath).path("get");
+            assertThat(publicGet.path("security").isMissingNode() || publicGet.path("security").isEmpty()).isTrue();
+            assertThat(publicGet.path("responses").has("400")).isTrue();
+        }
+        assertThat(paths.path("/api/v1/categories").path("get").path("parameters").toString())
+                .contains("\"page\"")
+                .contains("\"size\"")
+                .contains("\"sort\"");
+        assertThat(paths.path("/api/v1/categories/{slug}").path("get").path("responses").has("404")).isTrue();
+        assertThat(paths.path("/api/v1/ingredients").path("get").path("parameters").toString())
+                .contains("\"q\"")
+                .contains("\"ingredientGroup\"")
+                .contains("\"page\"")
+                .contains("\"size\"")
+                .contains("\"sort\"");
 
         JsonNode csrfGet = paths.path("/api/v1/auth/csrf").path("get");
         assertThat(csrfGet.path("security").isMissingNode() || csrfGet.path("security").isEmpty()).isTrue();
@@ -123,6 +154,159 @@ class OpenApiProductionSpecIntegrationTest {
         assertThat(paths.path("/api/v1/auth/logout").path("post").path("security").toString()).contains("bearerAuth");
         assertThat(paths.path("/api/v1/auth/logout-all").path("post").path("security").toString()).contains("bearerAuth");
         assertThat(paths.path("/api/v1/auth/password/change").path("post").path("security").toString()).contains("bearerAuth");
+
+        // All WP05-C Admin Category & Ingredient operations MUST require bearerAuth + ROLE_ADMIN + 401/403 ErrorResponse
+        for (String adminCollectionPath : java.util.List.of("/api/v1/admin/categories", "/api/v1/admin/ingredients")) {
+            JsonNode getOp = paths.path(adminCollectionPath).path("get");
+            assertThat(getOp.path("security").toString()).contains("bearerAuth");
+            assertThat(getOp.path("description").asString("")).contains("ROLE_ADMIN");
+            assertThat(getOp.path("responses").has("401")).isTrue();
+            assertThat(getOp.path("responses").has("403")).isTrue();
+
+            JsonNode postOp = paths.path(adminCollectionPath).path("post");
+            assertThat(postOp.path("security").toString()).contains("bearerAuth");
+            assertThat(postOp.path("description").asString("")).contains("ROLE_ADMIN");
+            assertThat(postOp.path("responses").has("401")).isTrue();
+            assertThat(postOp.path("responses").has("403")).isTrue();
+            assertThat(postOp.path("responses").has("409")).isTrue();
+        }
+        for (String adminItemPath : java.util.List.of("/api/v1/admin/categories/{id}", "/api/v1/admin/ingredients/{id}")) {
+            for (String method : java.util.List.of("get", "put", "delete")) {
+                JsonNode op = paths.path(adminItemPath).path(method);
+                assertThat(op.path("security").toString()).contains("bearerAuth");
+                assertThat(op.path("responses").has("401")).isTrue();
+                assertThat(op.path("responses").has("403")).isTrue();
+                assertThat(op.path("responses").has("404")).isTrue();
+            }
+        }
+        for (String statusPath : java.util.List.of(
+                "/api/v1/admin/categories/{id}/status",
+                "/api/v1/admin/ingredients/{id}/status"
+        )) {
+            JsonNode patchOp = paths.path(statusPath).path("patch");
+            assertThat(patchOp.path("security").toString()).contains("bearerAuth");
+            assertThat(patchOp.path("responses").has("401")).isTrue();
+            assertThat(patchOp.path("responses").has("403")).isTrue();
+            assertThat(patchOp.path("responses").has("404")).isTrue();
+        }
+
+        // Public Recipe discovery + Cooking Mode + Smart Ingredient Search MUST NOT require bearerAuth
+        for (String publicRecipeGetPath : java.util.List.of(
+                "/api/v1/recipes",
+                "/api/v1/recipes/{slugOrId}",
+                "/api/v1/recipes/{id}/cooking-mode"
+        )) {
+            JsonNode getOp = paths.path(publicRecipeGetPath).path("get");
+            assertThat(getOp.isMissingNode()).isFalse();
+            assertThat(getOp.path("security").isMissingNode() || getOp.path("security").isEmpty()).isTrue();
+        }
+        JsonNode smartSearchPost = paths.path("/api/v1/recipes/search/smart-ingredients").path("post");
+        assertThat(smartSearchPost.isMissingNode()).isFalse();
+        assertThat(smartSearchPost.path("security").isMissingNode() || smartSearchPost.path("security").isEmpty()).isTrue();
+        assertThat(smartSearchPost.path("responses").has("429")).isTrue();
+        assertThat(smartSearchPost.path("responses").path("429").path("description").asString("")).contains("Retry-After");
+
+        // Authenticated USER Recipe write endpoints MUST require bearerAuth and document 401/403/429
+        JsonNode createUserRecipeOp = paths.path("/api/v1/recipes").path("post");
+        assertThat(createUserRecipeOp.path("security").toString()).contains("bearerAuth");
+        assertThat(createUserRecipeOp.path("responses").has("401")).isTrue();
+        assertThat(createUserRecipeOp.path("responses").has("409")).isTrue();
+        assertThat(createUserRecipeOp.path("responses").has("429")).isTrue();
+
+        JsonNode updateUserRecipeOp = paths.path("/api/v1/recipes/{id}").path("put");
+        assertThat(updateUserRecipeOp.path("security").toString()).contains("bearerAuth");
+        assertThat(updateUserRecipeOp.path("responses").has("401")).isTrue();
+        assertThat(updateUserRecipeOp.path("responses").has("403")).isTrue();
+        assertThat(updateUserRecipeOp.path("responses").has("422")).isTrue();
+        assertThat(updateUserRecipeOp.path("responses").has("429")).isTrue();
+
+        JsonNode submitReviewOp = paths.path("/api/v1/recipes/{id}/submit-review").path("post");
+        assertThat(submitReviewOp.path("security").toString()).contains("bearerAuth");
+        assertThat(submitReviewOp.path("responses").has("401")).isTrue();
+        assertThat(submitReviewOp.path("responses").has("403")).isTrue();
+        assertThat(submitReviewOp.path("responses").has("422")).isTrue();
+        assertThat(submitReviewOp.path("responses").has("429")).isTrue();
+
+        JsonNode deleteUserRecipeOp = paths.path("/api/v1/recipes/{id}").path("delete");
+        assertThat(deleteUserRecipeOp.path("security").toString()).contains("bearerAuth");
+        assertThat(deleteUserRecipeOp.path("responses").has("401")).isTrue();
+        assertThat(deleteUserRecipeOp.path("responses").has("403")).isTrue();
+        assertThat(deleteUserRecipeOp.path("responses").has("404")).isTrue();
+        assertThat(deleteUserRecipeOp.path("responses").has("429")).isTrue();
+
+        // Admin Recipe CRUD & moderation MUST require bearerAuth + ROLE_ADMIN; /archive MUST NOT exist under V3
+        assertThat(paths.has("/api/v1/admin/recipes/{id}/archive")).isFalse();
+        assertThat(paths.path("/api/v1/admin/recipes").path("get").path("security").toString()).contains("bearerAuth");
+        assertThat(paths.path("/api/v1/admin/recipes").path("get").path("description").asString("")).contains("ROLE_ADMIN");
+        assertThat(paths.path("/api/v1/admin/recipes").path("post").path("security").toString()).contains("bearerAuth");
+        assertThat(paths.path("/api/v1/admin/recipes").path("post").path("responses").has("409")).isTrue();
+        for (String method : java.util.List.of("get", "put", "delete")) {
+            JsonNode op = paths.path("/api/v1/admin/recipes/{id}").path(method);
+            assertThat(op.path("security").toString()).contains("bearerAuth");
+            assertThat(op.path("responses").has("401")).isTrue();
+            assertThat(op.path("responses").has("403")).isTrue();
+            assertThat(op.path("responses").has("404")).isTrue();
+        }
+        for (String modPath : java.util.List.of(
+                "/api/v1/admin/recipes/{id}/publish",
+                "/api/v1/admin/recipes/{id}/reject"
+        )) {
+            JsonNode patchOp = paths.path(modPath).path("patch");
+            assertThat(patchOp.path("security").toString()).contains("bearerAuth");
+            assertThat(patchOp.path("description").asString("")).contains("ROLE_ADMIN");
+            assertThat(patchOp.path("responses").has("401")).isTrue();
+            assertThat(patchOp.path("responses").has("403")).isTrue();
+            assertThat(patchOp.path("responses").has("404")).isTrue();
+            assertThat(patchOp.path("responses").has("422")).isTrue();
+        }
+
+        // All 11 rate-limited auth endpoints MUST document 429 ErrorResponse with Retry-After semantics
+        for (String rateLimitedAuthPath : java.util.List.of(
+                "/api/v1/auth/register",
+                "/api/v1/auth/login",
+                "/api/v1/auth/refresh",
+                "/api/v1/auth/email/verify",
+                "/api/v1/auth/email/resend",
+                "/api/v1/auth/password/forgot",
+                "/api/v1/auth/password/reset",
+                "/api/v1/auth/password/change",
+                "/api/v1/auth/oauth/google",
+                "/api/v1/auth/logout",
+                "/api/v1/auth/logout-all"
+        )) {
+            JsonNode op = paths.path(rateLimitedAuthPath).path("post");
+            JsonNode tooMany = op.path("responses").path("429");
+            assertThat(tooMany.isMissingNode()).isFalse();
+            assertThat(tooMany.path("description").asString("")).contains("Retry-After");
+            assertThat(tooMany.path("content").path("application/json").path("schema").path("$ref").asString())
+                    .isEqualTo("#/components/schemas/ErrorResponse");
+        }
+        assertThat(healthGet.path("responses").has("429")).isFalse();
+        assertThat(csrfGet.path("responses").has("429")).isFalse();
+        assertThat(paths.path("/api/v1/auth/me").path("get").path("responses").has("429")).isFalse();
+
+        // Media endpoints (WP07-C) MUST require bearerAuth, document multipart/413/429/503, and never expose secrets
+        JsonNode mediaUploadPost = paths.path("/api/v1/media/images").path("post");
+        assertThat(mediaUploadPost.isMissingNode()).isFalse();
+        assertThat(mediaUploadPost.path("security").toString()).contains("bearerAuth");
+        assertThat(mediaUploadPost.path("requestBody").path("content").has("multipart/form-data")).isTrue();
+        assertThat(mediaUploadPost.path("responses").has("201")).isTrue();
+        assertThat(mediaUploadPost.path("responses").has("400")).isTrue();
+        assertThat(mediaUploadPost.path("responses").has("401")).isTrue();
+        assertThat(mediaUploadPost.path("responses").has("403")).isTrue();
+        assertThat(mediaUploadPost.path("responses").has("413")).isTrue();
+        assertThat(mediaUploadPost.path("responses").has("429")).isTrue();
+        assertThat(mediaUploadPost.path("responses").path("429").path("description").asString("")).contains("Retry-After");
+        assertThat(mediaUploadPost.path("responses").has("503")).isTrue();
+
+        JsonNode mediaDeleteOp = paths.path("/api/v1/media/images/staged/{assetId}").path("delete");
+        assertThat(mediaDeleteOp.isMissingNode()).isFalse();
+        assertThat(mediaDeleteOp.path("security").toString()).contains("bearerAuth");
+        assertThat(mediaDeleteOp.path("responses").has("401")).isTrue();
+        assertThat(mediaDeleteOp.path("responses").has("403")).isTrue();
+        assertThat(mediaDeleteOp.path("responses").has("404")).isTrue();
+        assertThat(mediaDeleteOp.path("responses").has("409")).isTrue();
+        assertThat(mediaDeleteOp.path("responses").has("503")).isTrue();
     }
 
     @Test

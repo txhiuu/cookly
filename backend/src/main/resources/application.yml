@@ -21,6 +21,12 @@ spring:
     locations: classpath:db/migration
     validate-on-migrate: true
     baseline-on-migrate: false
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: 6MB
+      max-request-size: 8MB
+      file-size-threshold: 256KB
   mail:
     host: ${MAIL_HOST:}
     port: ${MAIL_PORT:587}
@@ -107,6 +113,209 @@ app:
       cidrs: ${APP_TRUSTED_PROXY_CIDRS:}
       max-header-length: ${APP_TRUSTED_PROXY_MAX_HEADER_LENGTH:1024}
       max-hops: ${APP_TRUSTED_PROXY_MAX_HOPS:16}
+    rate-limit:
+      enabled: ${APP_RATE_LIMIT_ENABLED:false}
+      hmac-secret: ${RATE_LIMIT_HMAC_SECRET:}
+      policies:
+        login-ip:
+          policy-version: 1
+          capacity: 10
+          refill-rate-per-second: 0.25
+          cost: 1
+          ttl-seconds: 900
+          cooldown-seconds: 0
+        login-ip-email:
+          policy-version: 1
+          capacity: 5
+          refill-rate-per-second: 0.05
+          cost: 1
+          ttl-seconds: 900
+          cooldown-seconds: 60
+        login-email-signal:
+          policy-version: 1
+          capacity: 25
+          refill-rate-per-second: 0.2
+          cost: 1
+          ttl-seconds: 1800
+          cooldown-seconds: 0
+        register-ip:
+          policy-version: 1
+          capacity: 5
+          refill-rate-per-second: 0.02
+          cost: 1
+          ttl-seconds: 3600
+          cooldown-seconds: 0
+        register-ip-email:
+          policy-version: 1
+          capacity: 3
+          refill-rate-per-second: 0.01
+          cost: 1
+          ttl-seconds: 3600
+          cooldown-seconds: 60
+        refresh-ip:
+          policy-version: 1
+          capacity: 30
+          refill-rate-per-second: 0.5
+          cost: 1
+          ttl-seconds: 900
+          cooldown-seconds: 0
+        refresh-token-family:
+          policy-version: 1
+          capacity: 20
+          refill-rate-per-second: 0.5
+          cost: 1
+          ttl-seconds: 900
+          cooldown-seconds: 0
+        google-oauth-ip:
+          policy-version: 1
+          capacity: 15
+          refill-rate-per-second: 0.25
+          cost: 1
+          ttl-seconds: 900
+          cooldown-seconds: 0
+        email-verify-ip:
+          policy-version: 1
+          capacity: 10
+          refill-rate-per-second: 0.2
+          cost: 1
+          ttl-seconds: 900
+          cooldown-seconds: 0
+        email-resend-ip:
+          policy-version: 1
+          capacity: 5
+          refill-rate-per-second: 0.02
+          cost: 1
+          ttl-seconds: 3600
+          cooldown-seconds: 60
+        email-resend-ip-email:
+          policy-version: 1
+          capacity: 3
+          refill-rate-per-second: 0.02
+          cost: 1
+          ttl-seconds: 3600
+          cooldown-seconds: 60
+        email-resend-email-signal:
+          policy-version: 1
+          capacity: 20
+          refill-rate-per-second: 0.05
+          cost: 1
+          ttl-seconds: 3600
+          cooldown-seconds: 0
+        password-forgot-ip:
+          policy-version: 1
+          capacity: 5
+          refill-rate-per-second: 0.02
+          cost: 1
+          ttl-seconds: 3600
+          cooldown-seconds: 60
+        password-forgot-ip-email:
+          policy-version: 1
+          capacity: 3
+          refill-rate-per-second: 0.02
+          cost: 1
+          ttl-seconds: 3600
+          cooldown-seconds: 60
+        password-forgot-email-signal:
+          policy-version: 1
+          capacity: 20
+          refill-rate-per-second: 0.05
+          cost: 1
+          ttl-seconds: 3600
+          cooldown-seconds: 0
+        password-reset-ip:
+          policy-version: 1
+          capacity: 5
+          refill-rate-per-second: 0.02
+          cost: 1
+          ttl-seconds: 3600
+          cooldown-seconds: 60
+        password-change-user:
+          policy-version: 1
+          capacity: 5
+          refill-rate-per-second: 0.02
+          cost: 1
+          ttl-seconds: 3600
+          cooldown-seconds: 60
+        password-change-ip:
+          policy-version: 1
+          capacity: 15
+          refill-rate-per-second: 0.25
+          cost: 1
+          ttl-seconds: 900
+          cooldown-seconds: 0
+        logout-user:
+          policy-version: 1
+          capacity: 20
+          refill-rate-per-second: 0.5
+          cost: 1
+          ttl-seconds: 900
+          cooldown-seconds: 0
+        logout-ip:
+          policy-version: 1
+          capacity: 30
+          refill-rate-per-second: 1.0
+          cost: 1
+          ttl-seconds: 900
+          cooldown-seconds: 0
+        logout-all-user:
+          policy-version: 1
+          capacity: 10
+          refill-rate-per-second: 0.2
+          cost: 1
+          ttl-seconds: 900
+          cooldown-seconds: 0
+        logout-all-ip:
+          policy-version: 1
+          capacity: 20
+          refill-rate-per-second: 0.5
+          cost: 1
+          ttl-seconds: 900
+          cooldown-seconds: 0
+        recipe-smart-search-ip:
+          policy-version: 1
+          capacity: 30
+          refill-rate-per-second: 0.5
+          cost: 1
+          ttl-seconds: 300
+          cooldown-seconds: 0
+        recipe-write-user:
+          policy-version: 1
+          capacity: 20
+          refill-rate-per-second: 0.25
+          cost: 1
+          ttl-seconds: 900
+          cooldown-seconds: 0
+        recipe-write-ip:
+          policy-version: 1
+          capacity: 40
+          refill-rate-per-second: 0.5
+          cost: 1
+          ttl-seconds: 900
+          cooldown-seconds: 0
+        media-upload-user:
+          policy-version: 1
+          capacity: ${APP_MEDIA_RATE_LIMIT_USER_CAPACITY:10}
+          refill-rate-per-second: ${APP_MEDIA_RATE_LIMIT_USER_REFILL_PER_SECOND:0.25}
+          cost: 1
+          ttl-seconds: 900
+          cooldown-seconds: 0
+        media-upload-ip:
+          policy-version: 1
+          capacity: ${APP_MEDIA_RATE_LIMIT_IP_CAPACITY:25}
+          refill-rate-per-second: ${APP_MEDIA_RATE_LIMIT_IP_REFILL_PER_SECOND:0.5}
+          cost: 1
+          ttl-seconds: 900
+          cooldown-seconds: 0
+      cleanup:
+        enabled: ${APP_RATE_LIMIT_CLEANUP_ENABLED:true}
+        interval-ms: ${APP_RATE_LIMIT_CLEANUP_INTERVAL_MS:60000}
+        initial-delay-ms: ${APP_RATE_LIMIT_CLEANUP_INITIAL_DELAY_MS:60000}
+        batch-size: ${APP_RATE_LIMIT_CLEANUP_BATCH_SIZE:500}
+        max-batches-per-run: ${APP_RATE_LIMIT_CLEANUP_MAX_BATCHES_PER_RUN:1}
+        lock-timeout-ms: ${APP_RATE_LIMIT_CLEANUP_LOCK_TIMEOUT_MS:1000}
+        failure-log-cooldown-seconds: ${APP_RATE_LIMIT_CLEANUP_FAILURE_LOG_COOLDOWN_SECONDS:300}
+      abuse-signal:
+        alert-suppression-seconds: ${APP_RATE_LIMIT_ABUSE_ALERT_SUPPRESSION_SECONDS:300}
   mail:
     enabled: ${APP_MAIL_ENABLED:false}
     from: ${MAIL_FROM:no-reply@cookly.vn}
@@ -116,3 +325,53 @@ app:
       enabled: ${APP_OAUTH_GOOGLE_ENABLED:false}
       client-ids: ${GOOGLE_CLIENT_IDS:}
       clock-skew-seconds: ${GOOGLE_OAUTH_CLOCK_SKEW_SECONDS:30}
+  media:
+    enabled: ${APP_MEDIA_ENABLED:false}
+    strict-asset-verification: ${APP_MEDIA_STRICT_ASSET_VERIFICATION:false}
+    root-folder: ${CLOUDINARY_ROOT_FOLDER:cookly/dev}
+    max-file-size-bytes: ${APP_MEDIA_MAX_FILE_SIZE_BYTES:5242880}
+    max-image-width: ${APP_MEDIA_MAX_IMAGE_WIDTH:4096}
+    max-image-height: ${APP_MEDIA_MAX_IMAGE_HEIGHT:4096}
+    max-image-pixels: ${APP_MEDIA_MAX_IMAGE_PIXELS:16777216}
+    staged-ttl-hours: ${APP_MEDIA_STAGED_TTL_HOURS:24}
+    upload-lease-seconds: ${APP_MEDIA_UPLOAD_LEASE_SECONDS:120}
+    cleanup:
+      enabled: ${APP_MEDIA_CLEANUP_ENABLED:true}
+      trigger-after-commit: ${APP_MEDIA_CLEANUP_TRIGGER_AFTER_COMMIT:true}
+      initial-delay-ms: ${APP_MEDIA_CLEANUP_INITIAL_DELAY_MS:60000}
+      fixed-delay-ms: ${APP_MEDIA_CLEANUP_FIXED_DELAY_MS:60000}
+      batch-size: ${APP_MEDIA_CLEANUP_BATCH_SIZE:50}
+      upload-recovery-grace-seconds: ${APP_MEDIA_CLEANUP_UPLOAD_RECOVERY_GRACE_SECONDS:30}
+      staged-cleanup-delay-seconds: ${APP_MEDIA_CLEANUP_STAGED_DELAY_SECONDS:0}
+      delete-backoff-base-seconds: ${APP_MEDIA_CLEANUP_DELETE_BACKOFF_BASE_SECONDS:60}
+      max-delete-attempts: ${APP_MEDIA_CLEANUP_MAX_DELETE_ATTEMPTS:5}
+      scheduler-lease-seconds: ${APP_MEDIA_CLEANUP_SCHEDULER_LEASE_SECONDS:120}
+      lock-key: ${APP_MEDIA_CLEANUP_LOCK_KEY:91472031}
+      lock-timeout-ms: ${APP_MEDIA_CLEANUP_LOCK_TIMEOUT_MS:1000}
+      failure-log-cooldown-seconds: ${APP_MEDIA_CLEANUP_FAILURE_LOG_COOLDOWN_SECONDS:300}
+    cloudinary:
+      cloud-name: ${CLOUDINARY_CLOUD_NAME:}
+      api-key: ${CLOUDINARY_API_KEY:}
+      api-secret: ${CLOUDINARY_API_SECRET:}
+      folder-mode: ${CLOUDINARY_FOLDER_MODE:}
+      secure: ${CLOUDINARY_SECURE:true}
+      connect-timeout-seconds: ${CLOUDINARY_CONNECT_TIMEOUT_SECONDS:10}
+      read-timeout-seconds: ${CLOUDINARY_READ_TIMEOUT_SECONDS:30}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: prod | production
+  datasource:
+    url: jdbc:postgresql://${DB_HOST}:${DB_PORT:5432}/${DB_NAME}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+springdoc:
+  api-docs:
+    enabled: ${SPRINGDOC_API_DOCS_ENABLED:false}
+  swagger-ui:
+    enabled: ${SPRINGDOC_SWAGGER_UI_ENABLED:false}
+app:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:}

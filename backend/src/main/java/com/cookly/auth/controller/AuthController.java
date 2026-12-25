@@ -14,6 +14,7 @@ import com.cookly.auth.dto.ResendVerificationRequest;
 import com.cookly.auth.dto.ResetPasswordRequest;
 import com.cookly.auth.dto.VerifyEmailRequest;
 import com.cookly.auth.entity.DevicePlatform;
+import com.cookly.auth.ratelimit.AuthRateLimitGuard;
 import com.cookly.auth.security.ClientIpResolver;
 import com.cookly.auth.security.CookieCsrfValidationFilter;
 import com.cookly.auth.security.CooklyUserPrincipal;
@@ -71,15 +72,18 @@ public class AuthController {
     private final AuthService authService;
     private final CsrfTokenService csrfTokenService;
     private final ClientIpResolver clientIpResolver;
+    private final AuthRateLimitGuard authRateLimitGuard;
 
     public AuthController(
             AuthService authService,
             CsrfTokenService csrfTokenService,
-            ClientIpResolver clientIpResolver
+            ClientIpResolver clientIpResolver,
+            AuthRateLimitGuard authRateLimitGuard
     ) {
         this.authService = authService;
         this.csrfTokenService = csrfTokenService;
         this.clientIpResolver = clientIpResolver;
+        this.authRateLimitGuard = authRateLimitGuard;
     }
 
     @PostMapping("/register")
@@ -94,7 +98,9 @@ public class AuthController {
     ) {
         CookieLookup refreshCookie = lookupRefreshCookie(httpRequest);
         DevicePlatform platform = resolvePlatformGuardingCookieTransport(request.devicePlatform(), httpRequest, refreshCookie);
-        AuthSessionResult result = authService.register(request, platform, extractMetadata(httpRequest));
+        ClientRequestMetadata metadata = extractMetadata(httpRequest);
+        authRateLimitGuard.guardRegister(metadata.ipAddress(), request.email());
+        AuthSessionResult result = authService.register(request, platform, metadata);
         return buildSessionHttpResponse(HttpStatus.CREATED, "Account registered successfully", result, true);
     }
 
@@ -110,7 +116,9 @@ public class AuthController {
     ) {
         CookieLookup refreshCookie = lookupRefreshCookie(httpRequest);
         DevicePlatform platform = resolvePlatformGuardingCookieTransport(request.devicePlatform(), httpRequest, refreshCookie);
-        AuthSessionResult result = authService.login(request, platform, extractMetadata(httpRequest));
+        ClientRequestMetadata metadata = extractMetadata(httpRequest);
+        authRateLimitGuard.guardLogin(metadata.ipAddress(), request.email());
+        AuthSessionResult result = authService.login(request, platform, metadata);
         return buildSessionHttpResponse(HttpStatus.OK, "Logged in successfully", result, true);
     }
 
@@ -162,7 +170,9 @@ public class AuthController {
     ) {
         CookieLookup refreshCookie = lookupRefreshCookie(httpRequest);
         DevicePlatform platform = resolvePlatformGuardingCookieTransport(request.devicePlatform(), httpRequest, refreshCookie);
-        AuthSessionResult result = authService.loginWithGoogle(request, platform, extractMetadata(httpRequest));
+        ClientRequestMetadata metadata = extractMetadata(httpRequest);
+        authRateLimitGuard.guardGoogleOAuth(metadata.ipAddress());
+        AuthSessionResult result = authService.loginWithGoogle(request, platform, metadata);
         return buildSessionHttpResponse(HttpStatus.OK, "Logged in with Google successfully", result, true);
     }
 
@@ -178,28 +188,33 @@ public class AuthController {
     ) {
         CookieLookup refreshCookie = lookupRefreshCookie(httpRequest);
         DevicePlatform platform = resolvePlatformGuardingCookieTransport(null, httpRequest, refreshCookie);
+        ClientRequestMetadata metadata = extractMetadata(httpRequest);
 
         String rawRefreshToken;
         UUID expectedWebFamilyId;
         if (platform == DevicePlatform.WEB) {
             if (!refreshCookie.isPresent()) {
+                authRateLimitGuard.guardRefresh(metadata.ipAddress(), null, null);
                 throw new UnauthorizedException("REFRESH_TOKEN_INVALID", "Refresh token cookie is missing");
             }
             rawRefreshToken = refreshCookie.value();
             expectedWebFamilyId = extractRequiredWebAuthFamilyId(httpRequest);
         } else {
             if (request == null || request.refreshToken() == null || request.refreshToken().isBlank()) {
+                authRateLimitGuard.guardRefresh(metadata.ipAddress(), null, null);
                 throw new BadRequestException("Refresh token must not be blank for mobile client");
             }
             rawRefreshToken = request.refreshToken().trim();
             expectedWebFamilyId = null;
         }
 
+        authRateLimitGuard.guardRefresh(metadata.ipAddress(), expectedWebFamilyId, rawRefreshToken);
+
         AuthSessionResult result = authService.refresh(
                 rawRefreshToken,
                 platform,
                 expectedWebFamilyId,
-                extractMetadata(httpRequest)
+                metadata
         );
         // Preserve existing AUTH_SESSION CSRF token across refresh rotations within the same family.
         return buildSessionHttpResponse(HttpStatus.OK, "Token refreshed successfully", result, false);
@@ -218,6 +233,8 @@ public class AuthController {
     ) {
         CookieLookup refreshCookie = lookupRefreshCookie(httpRequest);
         DevicePlatform platform = resolvePlatformGuardingCookieTransport(null, httpRequest, refreshCookie);
+        ClientRequestMetadata metadata = extractMetadata(httpRequest);
+        authRateLimitGuard.guardLogout(principal.getId(), metadata.ipAddress());
 
         String rawRefreshToken;
         UUID expectedWebFamilyId;
@@ -258,6 +275,8 @@ public class AuthController {
     ) {
         CookieLookup refreshCookie = lookupRefreshCookie(httpRequest);
         DevicePlatform platform = resolvePlatformGuardingCookieTransport(null, httpRequest, refreshCookie);
+        ClientRequestMetadata metadata = extractMetadata(httpRequest);
+        authRateLimitGuard.guardLogoutAll(principal.getId(), metadata.ipAddress());
 
         int revokedCount = authService.logoutAll(principal.getId());
 
@@ -295,8 +314,11 @@ public class AuthController {
     )
     @SecurityRequirements
     public ResponseEntity<ApiResponse<EmailVerificationResponse>> verifyEmail(
-            @Valid @RequestBody VerifyEmailRequest request
+            @Valid @RequestBody VerifyEmailRequest request,
+            HttpServletRequest httpRequest
     ) {
+        ClientRequestMetadata metadata = extractMetadata(httpRequest);
+        authRateLimitGuard.guardEmailVerify(metadata.ipAddress());
         EmailVerificationResponse result = authService.verifyEmail(request);
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
@@ -311,8 +333,11 @@ public class AuthController {
     )
     @SecurityRequirements
     public ResponseEntity<ApiResponse<Void>> resendVerificationEmail(
-            @Valid @RequestBody ResendVerificationRequest request
+            @Valid @RequestBody ResendVerificationRequest request,
+            HttpServletRequest httpRequest
     ) {
+        ClientRequestMetadata metadata = extractMetadata(httpRequest);
+        authRateLimitGuard.guardEmailResend(metadata.ipAddress(), request.email());
         authService.resendVerificationEmail(request);
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
@@ -327,8 +352,11 @@ public class AuthController {
     )
     @SecurityRequirements
     public ResponseEntity<ApiResponse<Void>> forgotPassword(
-            @Valid @RequestBody ForgotPasswordRequest request
+            @Valid @RequestBody ForgotPasswordRequest request,
+            HttpServletRequest httpRequest
     ) {
+        ClientRequestMetadata metadata = extractMetadata(httpRequest);
+        authRateLimitGuard.guardPasswordForgot(metadata.ipAddress(), request.email());
         authService.forgotPassword(request);
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
@@ -343,8 +371,11 @@ public class AuthController {
     )
     @SecurityRequirements
     public ResponseEntity<ApiResponse<Void>> resetPassword(
-            @Valid @RequestBody ResetPasswordRequest request
+            @Valid @RequestBody ResetPasswordRequest request,
+            HttpServletRequest httpRequest
     ) {
+        ClientRequestMetadata metadata = extractMetadata(httpRequest);
+        authRateLimitGuard.guardPasswordReset(metadata.ipAddress());
         authService.resetPassword(request);
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
@@ -365,6 +396,8 @@ public class AuthController {
     ) {
         CookieLookup refreshCookie = lookupRefreshCookie(httpRequest);
         DevicePlatform platform = resolvePlatformGuardingCookieTransport(null, httpRequest, refreshCookie);
+        ClientRequestMetadata metadata = extractMetadata(httpRequest);
+        authRateLimitGuard.guardPasswordChange(principal.getId(), metadata.ipAddress());
 
         authService.changePassword(principal.getId(), request);
 

@@ -32,7 +32,7 @@ import java.io.IOException;
 @RequestMapping("/api/v1/auth")
 @Tag(
         name = "Authentication & Security",
-        description = "CSRF bootstrap endpoint (core Login/Register/Refresh/Logout/OAuth/Email AuthController endpoints belong to WP04-B+)"
+        description = "Web CSRF bootstrap, registration, login, session rotation, email verification, password management, and Google OAuth endpoints"
 )
 public class CsrfController {
 

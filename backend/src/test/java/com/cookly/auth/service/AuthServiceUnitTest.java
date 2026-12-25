@@ -191,6 +191,13 @@ class AuthServiceUnitTest {
                 null
         )).isInstanceOf(DuplicateResourceException.class)
                 .hasFieldOrPropertyWithValue("errorCode", "USERNAME_ALREADY_EXISTS");
+
+        assertThatThrownBy(() -> authService.register(
+                new RegisterRequest("weak@cookly.vn", null, "alllowercase", "Weak Pass User", DevicePlatform.IOS),
+                DevicePlatform.IOS,
+                null
+        )).isInstanceOf(BadRequestException.class)
+                .hasFieldOrPropertyWithValue("errorCode", "WEAK_PASSWORD");
     }
 
     @Test

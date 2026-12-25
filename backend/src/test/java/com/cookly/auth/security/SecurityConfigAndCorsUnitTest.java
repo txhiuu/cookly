@@ -59,6 +59,7 @@ class SecurityConfigAndCorsUnitTest {
                 "X-CSRF-TOKEN",
                 "X-Client-Platform"
         );
+        assertThat(config.getExposedHeaders()).containsExactly("Retry-After");
     }
 
     @Test

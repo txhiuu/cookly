@@ -121,6 +121,7 @@ public class AuthServiceImpl implements AuthService {
         if (request.password() == null || request.password().isBlank()) {
             throw new BadRequestException("Password must not be blank");
         }
+        PasswordPolicyValidator.validateOrThrow(request.password());
 
         if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
             throw new DuplicateResourceException("EMAIL_ALREADY_EXISTS", "Email is already registered");

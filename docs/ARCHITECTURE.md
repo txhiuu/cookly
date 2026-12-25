@@ -106,16 +106,16 @@ Bên trong `backend/`, mã nguồn được phân chia theo **Domain Module** (P
 | `common` | Base audit entity, standard API response, exception handler, pagination, security context helper, utilities | Không phụ thuộc domain module khác |
 | `auth` | Đăng ký, đăng nhập, phát hành/thu hồi JWT Access & Refresh Token, cấu hình Spring Security | `user`, `common` |
 | `user` | Hồ sơ người dùng, quản lý tài khoản, thiết bị nhận push notification | `media`, `common` |
-| `category` | Quản lý danh mục món ăn, slug, phân cấp danh mục (nếu có) | `common` |
-| `ingredient` | Từ điển nguyên liệu chuẩn hóa và tìm kiếm khớp nguyên liệu | `common` |
-| `recipe` | Quản lý công thức, nguyên liệu theo công thức, các bước nấu, hình ảnh, thông tin dinh dưỡng, Search & Smart Ingredient Search | `category`, `ingredient`, `user`, `media`, `common` |
+| `category` | Quản lý danh mục món ăn phẳng (`code`, `name`, `slug`, `sort_order`, `is_active`, xóa mềm `deleted_at`), gắn/nhả ảnh `CATEGORY_IMAGE` & `MediaAssetReferenceChecker` | `media`, `common` |
+| `ingredient` | Từ điển nguyên liệu chuẩn hóa (`code`, `normalized_name` + `pg_trgm`, `ingredient_group`, `allowed_units` JSONB), gắn/nhả ảnh `INGREDIENT_IMAGE` & `MediaAssetReferenceChecker` | `media`, `common` |
+| `recipe` | Quản lý công thức, nhãn `tags` (`recipe_tags`), nguyên liệu theo công thức, các bước nấu, hình ảnh, thông tin dinh dưỡng, Search & Smart Ingredient Search, gắn/nhả ảnh `RECIPE_IMAGE` & `MediaAssetReferenceChecker` | `category`, `ingredient`, `user`, `media`, `common` |
 | `interaction` | Favorites, Reviews (rating + nhận xét), Comments phân cấp | `recipe`, `user`, `notification`, `common` |
 | `community` | Bài đăng cộng đồng chia sẻ thành phẩm nấu nướng, thích/bình luận bài cộng đồng | `recipe`, `user`, `media`, `notification`, `common` |
 | `planner` | Meal Planner theo ngày/tuần và tổng hợp Shopping List | `recipe`, `ingredient`, `user`, `common` |
 | `notification` | Lưu thông báo trong ứng dụng và điều phối gửi Expo Push Notification | `user`, `common` |
 | `admin` | Dashboard tổng hợp số liệu, quản trị user, kiểm duyệt nội dung (`Content Moderation`), lịch sử duyệt công thức | `user`, `recipe`, `interaction`, `community`, `notification`, `common` |
 | `recipeimport` | Đọc gói ZIP, parse Excel 4 sheet, đối chiếu ảnh, phát hiện trùng `recipe_code`, preview, confirm import & audit log | `recipe`, `category`, `ingredient`, `media`, `user`, `common` |
-| `media` | Adapter làm việc với Cloudinary API (upload, transform metadata, xóa ảnh mồ côi khi cần) | `common` |
+| `media` | Kiểm định ảnh (`JPEG`/`PNG`/`static WebP`, gỡ metadata EXIF/GPS/IPTC/XMP), Adapter Cloudinary API, vòng đời `media_assets` (`V6`), `MediaAssetReferenceChecker` SPI, `MediaAssetBindingService` (`MANDATORY`), `AFTER_COMMIT` wakeup & cleanup scheduler đa instance | `common` |
 
 ### Quy tắc ranh giới giữa các Module
 - Một module chỉ gọi **Service interface** công khai (hoặc Application Facade) của module khác; **không inject trực tiếp Repository** của module khác trừ trường hợp query tổng hợp chỉ đọc đặc thù được ghi nhận rõ.
@@ -140,10 +140,11 @@ Bên trong `backend/`, mã nguồn được phân chia theo **Domain Module** (P
 3. Với **Smart Ingredient Search**, client gửi danh sách nguyên liệu hiện có (ID hoặc tên chuẩn hóa). Backend truy vấn PostgreSQL đối chiếu bảng `recipe_ingredients`, xếp hạng công thức theo mức độ khớp nguyên liệu và trả về số nguyên liệu đã có / còn thiếu.
 4. Mọi endpoint công khai đều áp đặt điều kiện bắt buộc `status = 'PUBLISHED'`.
 
-### 5.3. Luồng Lưu trữ & Phân phối hình ảnh (Cloudinary)
-1. Khi tạo/cập nhật công thức hoặc thực hiện bước Confirm Import, `backend` (`media` module) kiểm tra định dạng/dung lượng ảnh và upload trực tiếp lên **Cloudinary** thông qua SDK server-side (không lộ `CLOUDINARY_API_SECRET` ra Web hoặc Mobile).
-2. Cloudinary trả về `secure_url` và `public_id`. Backend lưu cả hai thông tin vào PostgreSQL (`recipe_images`, `users.avatar_url`, `community_posts.image_url`).
-3. Website và Mobile App tải ảnh trực tiếp từ **Cloudinary CDN** (có thể kèm URL transformation theo kích thước màn hình desktop hoặc mobile để tối ưu băng thông).
+### 5.3. Luồng Lưu trữ, Gắn kết & Dọn dẹp hình ảnh (Cloudinary + `V6 media_assets`)
+1. **Staging trước khi lưu domain (`WP07-C`):** Client upload ảnh qua `POST /api/v1/media/images`. Backend (`media`) kiểm tra stream tối đa `5 MB`, magic bytes & MIME, giải mã pure-Java (`imageio-webp:3.15.3`), gỡ sạch EXIF/GPS/IPTC/XMP qua `ImageMetadataStripper`, reserve bản ghi `UPLOAD_PENDING` (`REQUIRES_NEW`), gọi Cloudinary SDK kèm `"transformation": "fl_force_strip"` ngoài DB transaction, rồi chuyển sang `STAGED` (`staged_expires_at` 24h) hoặc kích hoạt mismatch compensation/recovery an toàn.
+2. **Claim & Trusted URL Binding (`WP07-D`):** Khi tạo/cập nhật `Recipe` (`RECIPE_IMAGE`), `Category` (`CATEGORY_IMAGE`) hoặc `Ingredient` (`INGREDIENT_IMAGE`), domain service gọi `MediaAssetBindingService` (`Propagation.MANDATORY`) khóa dòng `media_assets` theo thứ tự `public_id` tăng dần (`FOR UPDATE`), xác thực quyền sở hữu (`uploaded_by` cho `USER`, hoặc `ROLE_ADMIN`), đúng `asset_scope` và còn `STAGED` chưa hết hạn rồi chuyển `STAGED -> ATTACHED`. Khi `APP_MEDIA_STRICT_ASSET_VERIFICATION=true`, mọi URL từ client bị ghi đè bằng `MediaAsset.secure_url` đã kiểm chứng; ảnh giữ nguyên tiếp tục được bảo toàn `ATTACHED` mà không re-claim.
+3. **Nhả ảnh an toàn, Cross-Module SPI & Durable Cleanup Scheduler (`WP07-D`):** Sau khi xóa mềm thì **không** xóa ảnh (giữ nguyên toàn vẹn lịch sử/khôi phục). Khi cập nhật làm rơi `public_id` cũ, domain flush thay đổi xuống PostgreSQL rồi kiểm tra toàn bộ `MediaAssetReferenceChecker` (`recipe`, `category`, `ingredient` tính cả bản ghi soft-delete/inactive); nếu không còn tham chiếu, `MediaAsset` chuyển `ATTACHED -> DELETE_PENDING` và phát `MediaAssetCleanupRequestedEvent` để `MediaAssetCleanupEventListener` (`AFTER_COMMIT`, `NOT_SUPPORTED`) thử xóa nhanh trên Cloudinary. Đồng thời `MediaCleanupScheduler` đa instance (`pg_try_advisory_xact_lock` + `FOR UPDATE SKIP LOCKED` + gia hạn lease `REQUIRES_NEW` trước khi gọi HTTP ngoài DB tx) định kỳ thu hồi `UPLOAD_PENDING` quá hạn/ambiguous/mismatch, `STAGED` hết hạn chưa được tham chiếu, và retry `DELETE_PENDING` theo exponential backoff tới `DELETED` hoặc `DELETE_FAILED` (kèm scrub bí mật & fail-log cooldown).
+4. **Phân phối CDN:** Website và Mobile App tải ảnh trực tiếp từ **Cloudinary CDN** theo `secure_url` chuẩn hóa đã lưu trong PostgreSQL.
 
 ### 5.4. Luồng Import công thức hàng loạt (ZIP + Excel 4 Sheet)
 ```mermaid

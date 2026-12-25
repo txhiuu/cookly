@@ -49,6 +49,13 @@ public class OpenApiConfig {
 
     private static final Set<String> PUBLIC_STATELESS_OPERATIONS = Set.of(
             "GET /api/v1/health",
+            "GET /api/v1/categories",
+            "GET /api/v1/categories/{slug}",
+            "GET /api/v1/ingredients",
+            "GET /api/v1/recipes",
+            "GET /api/v1/recipes/{slugOrId}",
+            "GET /api/v1/recipes/{id}/cooking-mode",
+            "POST /api/v1/recipes/search/smart-ingredients",
             "POST /api/v1/auth/email/verify",
             "POST /api/v1/auth/email/resend",
             "POST /api/v1/auth/password/forgot",
@@ -69,6 +76,26 @@ public class OpenApiConfig {
             "POST /api/v1/auth/password/change"
     );
 
+    private static final Set<String> RATE_LIMITED_OPERATIONS = Set.of(
+            "POST /api/v1/auth/register",
+            "POST /api/v1/auth/login",
+            "POST /api/v1/auth/refresh",
+            "POST /api/v1/auth/email/verify",
+            "POST /api/v1/auth/email/resend",
+            "POST /api/v1/auth/password/forgot",
+            "POST /api/v1/auth/password/reset",
+            "POST /api/v1/auth/password/change",
+            "POST /api/v1/auth/oauth/google",
+            "POST /api/v1/auth/logout",
+            "POST /api/v1/auth/logout-all",
+            "POST /api/v1/recipes/search/smart-ingredients",
+            "POST /api/v1/recipes",
+            "PUT /api/v1/recipes/{id}",
+            "POST /api/v1/recipes/{id}/submit-review",
+            "DELETE /api/v1/recipes/{id}",
+            "POST /api/v1/media/images"
+    );
+
     @Bean
     public OpenAPI cooklyOpenApi() {
         return new OpenAPI()
@@ -79,8 +106,8 @@ public class OpenApiConfig {
                                 Cookly – Smart Recipe & Cooking Platform (Mỗi ngày một món ngon).
 
                                 Authentication & Authorization Tiers:
-                                - Public (GUEST): `/api/v1/health`, `/api/v1/auth/csrf`, and public auth flows (`/register`, `/login`, `/refresh`, `/email/*`, `/password/forgot`, `/password/reset`, `/oauth/google`) do NOT require a Bearer token.
-                                - Authenticated (USER / ADMIN): Protected endpoints (such as `/api/v1/auth/me`, `/logout`, `/logout-all`, `/password/change`, and authenticated resource APIs) require `Authorization: Bearer <JWT>` (`bearerAuth`), verified against live PostgreSQL user status (`ACTIVE` & non-deleted) and authorities.
+                                - Public (GUEST): `/api/v1/health`, `/api/v1/auth/csrf`, public discovery GET endpoints (`/api/v1/categories`, `/api/v1/categories/{slug}`, `/api/v1/ingredients`, `/api/v1/recipes`, `/api/v1/recipes/{slugOrId}`, `/api/v1/recipes/{id}/cooking-mode`), public `POST /api/v1/recipes/search/smart-ingredients`, and public auth flows (`/register`, `/login`, `/refresh`, `/email/*`, `/password/forgot`, `/password/reset`, `/oauth/google`) do NOT require a Bearer token.
+                                - Authenticated (USER / ADMIN): Protected endpoints (such as `/api/v1/auth/me`, `/logout`, `/logout-all`, `/password/change`, `/api/v1/media/**`, and authenticated resource APIs) require `Authorization: Bearer <JWT>` (`bearerAuth`), verified against live PostgreSQL user status (`ACTIVE` & non-deleted) and authorities.
                                 - Admin (ADMIN): Endpoints under `/api/v1/admin/**` require `bearerAuth` AND `ROLE_ADMIN`.
                                 - Web Cookie + Signed Double-Submit CSRF Boundary: Web cookie flows require `HttpOnly` Host-only cookies (`__Host-cookly_sid`, `__Host-cookly_csrf_token` in production; `cookly_sid`, `cookly_csrf_token` in local HTTP dev), `cookly_refresh_token`, header `X-CSRF-TOKEN`, and an allowlisted `Origin`/`Referer`. Swagger UI `Authorize` applies `bearerAuth` only and does NOT replace Web Cookie + CSRF security.
                                 """))
@@ -184,6 +211,10 @@ public class OpenApiConfig {
         }
         String key = method.name() + " " + path;
 
+        if (RATE_LIMITED_OPERATIONS.contains(key)) {
+            ensureTooManyRequestsErrorResponse(operation);
+        }
+
         if (PUBLIC_STATELESS_OPERATIONS.contains(key) || path.startsWith("/actuator/health")) {
             operation.setSecurity(null);
             return;
@@ -237,6 +268,14 @@ public class OpenApiConfig {
                 operation,
                 "403",
                 "Insufficient role/authority, locked/disabled account, or failed CSRF/Origin validation (FORBIDDEN / ACCOUNT_LOCKED / ACCOUNT_DISABLED / CSRF_TOKEN_INVALID / ORIGIN_NOT_ALLOWED)"
+        );
+    }
+
+    private static void ensureTooManyRequestsErrorResponse(Operation operation) {
+        ensureErrorResponse(
+                operation,
+                "429",
+                "Rate limit exceeded; check Retry-After header in seconds (RATE_LIMIT_EXCEEDED)"
         );
     }
 

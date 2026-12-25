@@ -8,8 +8,8 @@
 
 ## 1. Trạng thái hiện tại
 
-- **Batch đã hoàn thành:** `BATCH 01 – Project Foundation & System Design` (`COMPLETED`)
-- **Batch hiện tại:** `BATCH 02 – Backend Foundation & Recipe Core` (`IN_PROGRESS` — Đã xong `WP01`–`WP03`, `WP04 Step 1`, **`WP04-A1`–`WP04-A3.3`, `WP04-B`, `WP04-C1`, `WP04-C2`, `WP04-D`, `WP04-E1`, `WP04-E2.1` (`COMPLETED`)**; **`WP04-E2.2`, `WP04-E2.3`, `WP04-E2.4`** (*Brute-Force Guard*) và `WP04-F+` giữ trạng thái `NOT_STARTED`)
+- **Batch đã hoàn thành:** `BATCH 01 – Project Foundation & System Design` (`COMPLETED`), `BATCH 02 – Backend Foundation & Recipe Core` (`COMPLETED` — Đã nghiệm thu toàn bộ **`WP01`–`WP08`** với `373/373` tests PASS across `90` Surefire XML reports)
+- **Batch tiếp theo:** `BATCH 03 – Web Frontend – Core Platform` (`NOT_STARTED` — chờ phê duyệt khởi động)
 - **Batch 03 – 09:** `NOT_STARTED`
 - Xem bảng theo dõi chi tiết tại [IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
 
@@ -115,3 +115,4 @@ npm run build
 | [DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) | Nhận diện thương hiệu COOKLY, bảng màu, typography, spacing và định hướng UI/UX Web & Mobile |
 | [IMPORT_TEMPLATE_GUIDE.md](docs/IMPORT_TEMPLATE_GUIDE.md) | Đặc tả hệ thống Import công thức hàng loạt bằng gói ZIP + Excel 4 sheet & quy trình duyệt |
 | [ARCHITECTURE_DECISIONS.md](docs/ARCHITECTURE_DECISIONS.md) | Các quyết định kiến trúc (ADRs) đã thống nhất và lý do lựa chọn |
+| [Postman Backend API Collection](docs/postman/README.md) | Bộ Postman Collection 13 thư mục (Auth, Catalog, 15 Recipe APIs & Media Upload/Staged Cleanup) & Environment phi-secret |

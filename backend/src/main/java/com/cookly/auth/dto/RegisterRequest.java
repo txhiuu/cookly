@@ -1,6 +1,7 @@
 package com.cookly.auth.dto;
 
 import com.cookly.auth.entity.DevicePlatform;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
@@ -25,6 +26,7 @@ public record RegisterRequest(
 
         @NotBlank(message = "Password must not be blank")
         @Size(min = 8, max = 100, message = "Password must be between 8 and 100 characters")
+        @Schema(description = "Password (8-100 chars, at least 1 uppercase, 1 lowercase, and 1 digit)")
         String password,
 
         @NotBlank(message = "Full name must not be blank")

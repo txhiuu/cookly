@@ -26,3 +26,15 @@ app:
     csrf:
       secret: Y29va2x5LXRlc3Qtb25seS1jc3JmLWhtYWMta2V5LTIwMjYtMzJieXRlcyE=
       clock-skew-seconds: 0
+    rate-limit:
+      cleanup:
+        # Avoid background scheduler interference in unrelated test contexts; dedicated cleanup tests enable explicitly.
+        enabled: false
+  media:
+    enabled: false
+    strict-asset-verification: false
+    root-folder: cookly/test
+    cleanup:
+      # Avoid background scheduler interference in unrelated test contexts; lifecycle tests invoke/enable explicitly.
+      enabled: false
+      trigger-after-commit: false

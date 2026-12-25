@@ -44,6 +44,7 @@ public class CorsConfig {
                 "X-CSRF-TOKEN",
                 "X-Client-Platform"
         ));
+        config.setExposedHeaders(List.of("Retry-After"));
         config.setAllowCredentials(true);
         config.setMaxAge(3600L);
 

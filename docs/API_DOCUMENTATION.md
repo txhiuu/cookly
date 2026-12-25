@@ -1,6 +1,6 @@
 # API DOCUMENTATION – COOKLY
 
-> **Phạm vi & Trạng thái hiện tại (Batch 02 – WP04-E2.1 `COMPLETED`):** Tài liệu này quy định thiết kế REST API dùng chung cho Website (Next.js) và Mobile App (Expo). Backend đã triển khai OpenAPI `bearerAuth` (`/swagger-ui.html`, `/v3/api-docs`), `GET /api/v1/health`, `GET /api/v1/auth/csrf`, cụm Core Authentication API (`POST /register`, `/login`, `/refresh`, `/logout`, `/logout-all`, `GET /me`), Email Verification (`POST /email/verify`, `/email/resend`), Password Management (`POST /password/forgot`, `/password/reset`, `/password/change` kèm `V4` `auth_version` vô hiệu hóa Access Token cũ), Google OAuth (`POST /oauth/google`), **First Admin Bootstrap (`WP04-E1` — `COMPLETED`)**, và **Trusted Proxy & Client IP Resolution (`WP04-E2.1` — `COMPLETED`)** cho `ClientRequestMetadata`. Chính sách **Brute-Force Guard & `429 Retry-After` (`WP04-E2.2`, `WP04-E2.3`, `WP04-E2.4`)** và Business Controllers (`WP05+`) giữ nguyên `NOT_STARTED` để triển khai ở các bước tiếp theo.
+> **Phạm vi & Trạng thái hiện tại (Batch 02 – `WP01`–`WP08` `COMPLETED`):** Tài liệu này quy định thiết kế REST API dùng chung cho Website (Next.js) và Mobile App (Expo). Backend đã hoàn tất & nghiệm thu **`WP04`** (`WP04-A`–`WP04-F`), **`WP05`** (`WP05-A`–`WP05-C`), **`WP06`** (15 Recipe endpoints + E2E + concurrency), **`WP07`** (`WP07-A`–`WP07-D`: Cloudinary HTTP5, `V6 media_assets`, pure-Java WebP + EXIF strip, `/api/v1/media/images`, `/api/v1/media/images/staged/{assetId}`, `MediaAssetReferenceChecker` SPI, claim/attach/release trên `Recipe`/`Category`/`Ingredient`, `AFTER_COMMIT` wakeup, durable cleanup scheduler đa instance & Production fail-closed guards), và **`WP08`** (`on-profile: prod | production` hardening, Postman 13 thư mục [`67` requests], **`373/373` tests PASS** across `90` Surefire XML reports); **`WP08`** & **`BATCH 02`** đã nghiệm thu (`COMPLETED`), sẵn sàng cho **BATCH 03**.
 
 ---
 
@@ -19,7 +19,7 @@
    - Kết quả phân trang luôn trả kèm metadata (`page`, `size`, `totalElements`, `totalPages`, `hasNext`).
 5. **Tài liệu tương tác & Kiểm thử:**
    - Swagger UI / OpenAPI 3 (`/swagger-ui.html`, `/v3/api-docs`) dùng scheme `bearerAuth` (`type: http`, `scheme: bearer`, `bearerFormat: JWT`) gắn có chọn lọc theo từng operation cần Bearer JWT (tuyệt đối không gắn toàn cục cho public endpoints) phục vụ dev & kiểm thử Bearer endpoints.
-   - Postman Collection đồng bộ theo từng Batch.
+   - Postman Collection chính thức 13 thư mục (`Auth`, `Catalog`, `Recipes` và `13 – Media Upload & Staged Cleanup` — đã kiểm chứng contract tự động qua `PostmanCollectionContractUnitTest`, chưa chạy Newman / Postman Runner thực tế): [docs/postman/README.md](postman/README.md).
 
 ---
 
@@ -59,7 +59,7 @@
   ]
 }
 ```
-*(Các `errorCode` chuẩn bổ sung tại `GlobalExceptionHandler` & Spring Security / Auth handlers: `BAD_REQUEST`, `INVALID_REQUEST_BODY`, `VALIDATION_ERROR`, `WEAK_PASSWORD`, `PASSWORD_CONFIRMATION_MISMATCH`, `INVALID_CURRENT_PASSWORD`, `PASSWORD_SAME_AS_OLD`, `LOCAL_PASSWORD_NOT_SET`, `UNAUTHORIZED`, `INVALID_ACCESS_TOKEN`, `INVALID_CREDENTIALS`, `INVALID_OR_EXPIRED_TOKEN`, `INVALID_GOOGLE_TOKEN`, `ACCOUNT_UNAVAILABLE`, `REFRESH_TOKEN_INVALID`, `REFRESH_TOKEN_EXPIRED`, `REFRESH_TOKEN_REUSED`, `REFRESH_CONCURRENT_CONFLICT`, `EMAIL_ALREADY_EXISTS`, `USERNAME_ALREADY_EXISTS`, `ACCOUNT_LINK_REQUIRES_VERIFICATION`, `GOOGLE_ACCOUNT_MISMATCH`, `ACCOUNT_LOCKED`, `ACCOUNT_DISABLED`, `ORIGIN_NOT_ALLOWED`, `CSRF_TOKEN_INVALID`, `FORBIDDEN`, `RESOURCE_NOT_FOUND`, `DUPLICATE_RESOURCE`, `DATA_INTEGRITY_VIOLATION`, `METHOD_NOT_ALLOWED`, `GOOGLE_OAUTH_NOT_CONFIGURED`, `GOOGLE_AUTH_UNAVAILABLE`, `INTERNAL_SERVER_ERROR`).*
+*(Các `errorCode` chuẩn bổ sung tại `GlobalExceptionHandler` & Spring Security / Auth / Media handlers: `BAD_REQUEST`, `INVALID_REQUEST_BODY`, `VALIDATION_ERROR`, `WEAK_PASSWORD`, `PASSWORD_CONFIRMATION_MISMATCH`, `INVALID_CURRENT_PASSWORD`, `PASSWORD_SAME_AS_OLD`, `LOCAL_PASSWORD_NOT_SET`, `UNAUTHORIZED`, `INVALID_ACCESS_TOKEN`, `INVALID_CREDENTIALS`, `INVALID_OR_EXPIRED_TOKEN`, `INVALID_GOOGLE_TOKEN`, `ACCOUNT_UNAVAILABLE`, `REFRESH_TOKEN_INVALID`, `REFRESH_TOKEN_EXPIRED`, `REFRESH_TOKEN_REUSED`, `REFRESH_CONCURRENT_CONFLICT`, `EMAIL_ALREADY_EXISTS`, `USERNAME_ALREADY_EXISTS`, `ACCOUNT_LINK_REQUIRES_VERIFICATION`, `GOOGLE_ACCOUNT_MISMATCH`, `ACCOUNT_LOCKED`, `ACCOUNT_DISABLED`, `ORIGIN_NOT_ALLOWED`, `CSRF_TOKEN_INVALID`, `FORBIDDEN`, `RESOURCE_NOT_FOUND`, `MEDIA_ASSET_NOT_FOUND`, `DUPLICATE_RESOURCE`, `DATA_INTEGRITY_VIOLATION`, `METHOD_NOT_ALLOWED`, `UNSUPPORTED_MEDIA_TYPE`, `RATE_LIMIT_EXCEEDED`, `RATE_LIMITER_UNAVAILABLE`, `GOOGLE_OAUTH_NOT_CONFIGURED`, `GOOGLE_AUTH_UNAVAILABLE`, `INVALID_MEDIA_SCOPE`, `MEDIA_SCOPE_FORBIDDEN`, `MEDIA_SCOPE_MISMATCH`, `MEDIA_ASSET_FORBIDDEN`, `MEDIA_ASSET_ALREADY_ATTACHED`, `MEDIA_ASSET_NOT_STAGED`, `MEDIA_ASSET_EXPIRED`, `MEDIA_ASSET_NOT_ATTACHED`, `MEDIA_ASSET_INVALID_URL`, `MEDIA_FILE_REQUIRED`, `MEDIA_EMPTY_FILE`, `MEDIA_FILE_TOO_LARGE`, `MEDIA_INVALID_FILENAME`, `MEDIA_UNSUPPORTED_FORMAT`, `MEDIA_MIME_MISMATCH`, `MEDIA_CORRUPT_IMAGE`, `MEDIA_IMAGE_DIMENSIONS_EXCEEDED`, `MEDIA_MULTIPLE_FILES_NOT_ALLOWED`, `MEDIA_INVALID_MULTIPART`, `MEDIA_STORAGE_DISABLED`, `MEDIA_STORAGE_TIMEOUT`, `MEDIA_STORAGE_UNAVAILABLE`, `INTERNAL_SERVER_ERROR`).*
 
 > **Quy chuẩn User DTO (WP03):** Các payload trả về thông tin người dùng (`UserResponse` cho chủ tài khoản/quản trị và `UserSummaryResponse` cho hiển thị công khai) tuyệt đối không chứa `passwordHash` hay `deletedAt`. `UserSummaryResponse` ẩn thêm `email` và `status` nội bộ.
 
@@ -71,8 +71,12 @@
 - `401 Unauthorized`: Thiếu JWT, JWT hết hạn hoặc không hợp lệ.
 - `403 Forbidden`: Đã đăng nhập nhưng không đủ vai trò (`ADMIN` / chủ sở hữu tài nguyên).
 - `404 Not Found`: Không tìm thấy tài nguyên (hoặc công thức chưa `PUBLISHED` đối với `GUEST`).
-- `409 Conflict`: Trùng dữ liệu duy nhất (`email`, `username`, `recipe_code` khi tạo mới...).
+- `409 Conflict`: Trùng dữ liệu duy nhất (`email`, `username`, `recipe_code` khi tạo mới...) hoặc xung đột trạng thái tài nguyên media (`MEDIA_ASSET_ALREADY_ATTACHED`, `MEDIA_ASSET_NOT_STAGED`, `MEDIA_ASSET_EXPIRED`, `MEDIA_ASSET_NOT_ATTACHED`, `MEDIA_ASSET_INVALID_URL`).
+- `413 Payload Too Large`: Tệp ảnh hoặc multipart request vượt giới hạn (`MEDIA_FILE_TOO_LARGE`: app limit `5 MB`, multipart `6 MB` file / `8 MB` request).
+- `415 Unsupported Media Type`: Sai `Content-Type` khi gửi tới endpoint `multipart/form-data` (`UNSUPPORTED_MEDIA_TYPE`).
 - `422 Unprocessable Entity`: Vi phạm chuyển đổi trạng thái nghiệp vụ (ví dụ publish công thức thiếu bước nấu/ảnh).
+- `429 Too Many Requests`: Vượt ngưỡng Distributed Rate Limiting (`RATE_LIMIT_EXCEEDED`) trên các endpoint xác thực; luôn kèm header `Retry-After` (số nguyên giây >= 1), `Cache-Control: no-store`, CORS `Access-Control-Expose-Headers: Retry-After` và thông điệp thống nhất không lộ email/IP/trạng thái tài khoản.
+- `503 Service Unavailable`: Dịch vụ phụ thuộc hoặc bộ giới hạn Fail-Closed tạm gián đoạn (`RATE_LIMITER_UNAVAILABLE`, `GOOGLE_AUTH_UNAVAILABLE`).
 
 ---
 
@@ -92,7 +96,8 @@
 
 ### Module 1: Authentication (`/api/v1/auth`)
 
-> Chi tiết luồng token, CSRF Double-Submit Cookie (Web) và JSON Body / SecureStore (Mobile) xem tại [AUTHENTICATION_ARCHITECTURE.md](AUTHENTICATION_ARCHITECTURE.md).
+> Chi tiết luồng token, CSRF Double-Submit Cookie (Web) và JSON Body / SecureStore (Mobile) xem tại [AUTHENTICATION_ARCHITECTURE.md](AUTHENTICATION_ARCHITECTURE.md).  
+> **Quy ước thống kê endpoint (`/api/v1/auth/*`):** Gồm **12 Authentication business endpoints** (`11` `POST` + `GET /api/v1/auth/me`) và **`GET /api/v1/auth/csrf`** là **CSRF bootstrap endpoint riêng**.
 
 | Method | Endpoint | Quyền | Refresh Transport | Mô tả |
 | :--- | :--- | :---: | :---: | :--- |
@@ -127,23 +132,24 @@
 | `PATCH` | `/api/v1/profile` | `USER/ADMIN` | Cập nhật tên hiển thị, bio |
 | `POST` | `/api/v1/profile/avatar` | `USER/ADMIN` | Upload ảnh đại diện lên Cloudinary |
 
-### Module 3: Categories & Master Ingredients (`/api/v1/categories`, `/api/v1/ingredients`)
+### Module 3: Categories & Master Ingredients (`/api/v1/categories`, `/api/v1/ingredients`) *(Public GET `WP05-B` COMPLETED)*
 | Method | Endpoint | Quyền | Mô tả |
 | :--- | :--- | :---: | :--- |
-| `GET` | `/api/v1/categories` | `GUEST` | Lấy danh sách danh mục món ăn đang hoạt động |
-| `GET` | `/api/v1/categories/{slug}` | `GUEST` | Chi tiết danh mục theo slug |
-| `GET` | `/api/v1/ingredients` | `GUEST` | Tìm kiếm/gợi ý nguyên liệu chuẩn hóa (autocomplete cho Smart Search & Shopping List) |
+| `GET` | `/api/v1/categories` | `GUEST` | Danh sách phân trang Category đang hoạt động (`isActive = true`, `deletedAt IS NULL`), query `page` (`>=0`, mặc định `0`), `size` (`1..100`, mặc định `20`), `sort` (allowlist `sortOrder`, `name`, `code`, `slug`; mặc định `sortOrder,asc` rồi `name,asc`), trả `CategorySummaryResponse[]` + `meta` (`PageMeta`), không lộ `deletedAt`/`imagePublicId` |
+| `GET` | `/api/v1/categories/{slug}` | `GUEST` | Chi tiết Category theo `slug` (không phân biệt hoa/thường); trả `404 RESOURCE_NOT_FOUND` nếu không tồn tại, đang `inactive` hoặc đã xóa mềm; trả `400 VALIDATION_ERROR` nếu slug rỗng/quá 120 ký tự |
+| `GET` | `/api/v1/ingredients` | `GUEST` | Tìm kiếm / autocomplete Ingredient đang hoạt động (`isActive = true`, `deletedAt IS NULL`), query `q` (`2..100` ký tự khi khác rỗng; bỏ dấu `đ`/`Đ`, thoát `%`/`_`/`\`, khớp chính xác/prefix ưu tiên trước rồi tới PostgreSQL `pg_trgm` `similarity >= 0.2` cho từ khóa `>= 3` ký tự; tắt fuzzy cho từ 2 ký tự như `gà`, `bò`, `cá`, `ớt`), `ingredientGroup` (tùy chọn, ví dụ `MEAT_SEAFOOD`, `VEGETABLE`, `SPICE`, `HERB`, `GRAIN`, `DAIRY`, `OIL_SAUCE`, `EGG_TOFU`, `NUT_SEED`, `BEVERAGE`, `OTHER`), `page` (`>=0`), `size` (`1..50`, mặc định `10`), `sort` (`name`, `code`, `ingredientGroup` khi không truyền `q`); trả `IngredientSummaryResponse[]` + `meta` (`PageMeta`), không lộ `deletedAt`/`imagePublicId`/`normalizedName` |
 
-### Module 4: Recipes, Steps, Images, Nutrition & Search (`/api/v1/recipes`)
+### Module 4: Recipes, Steps, Images, Nutrition & Search (`/api/v1/recipes`) *(Core REST `WP06` đã nghiệm thu; tích hợp claim/release Cloudinary Media `WP07-D`)*
 | Method | Endpoint | Quyền | Mô tả |
 | :--- | :--- | :---: | :--- |
-| `GET` | `/api/v1/recipes` | `GUEST` | Danh sách công thức `PUBLISHED` hỗ trợ filter (`category`, `difficulty`, `maxCookTime`, `maxCalories`, `tag`, `q`) & sort |
-| `GET` | `/api/v1/recipes/{slugOrId}` | `GUEST` | Chi tiết đầy đủ công thức (nguyên liệu, các bước nấu, hình ảnh, dinh dưỡng, trạng thái đã favorite nếu có user) |
-| `POST` | `/api/v1/recipes/search/smart-ingredients` | `GUEST` | **Smart Ingredient Search:** Nhận danh sách `ingredientIds` hoặc tên nguyên liệu, trả công thức xếp hạng theo độ khớp |
-| `GET` | `/api/v1/recipes/{id}/cooking-mode` | `GUEST` | Payload tinh gọn cho **Cooking Mode & Timer** (các bước, thời lượng giây, ảnh step) |
-| `POST` | `/api/v1/recipes` | `USER/ADMIN` | Người dùng đề xuất/tạo công thức (mặc định `DRAFT` hoặc `PENDING_REVIEW`, không tự publish) |
-| `PUT` | `/api/v1/recipes/{id}` | `USER (owner)/ADMIN` | Cập nhật công thức nháp/chờ duyệt của bản thân hoặc Admin chỉnh sửa |
-| `POST` | `/api/v1/recipes/{id}/submit-review` | `USER (owner)` | Gửi công thức từ `DRAFT` sang `PENDING_REVIEW` |
+| `GET` | `/api/v1/recipes` | `GUEST` | Danh sách công thức `PUBLISHED` hỗ trợ filter (`category`, `difficulty`, `maxCookTime`, `maxCalories`, `tag`, `q` kèm `pg_trgm`) & sort allowlist (`publishedAt`, `createdAt`, `updatedAt`, `title`, `cookTimeMinutes`, `prepTimeMinutes`, `servings`, `difficulty`, `id`) |
+| `GET` | `/api/v1/recipes/{slugOrId}` | `GUEST` | Chi tiết công thức `PUBLISHED` (slug hoặc UUID, ẩn metadata kiểm duyệt và dữ liệu chưa xuất bản; chủ sở hữu đã xác thực truy vấn bằng UUID có thể xem chi tiết `DRAFT`/`REJECTED`/`PENDING_REVIEW` của chính mình; non-owner truy vấn private UUID bị `403`, trường hợp khác `404`; *cờ `isFavorited` thuộc Batch 05*) |
+| `POST` | `/api/v1/recipes/search/smart-ingredients` | `GUEST` | **Smart Ingredient Search:** Public stateless `POST` nhận danh sách `ingredientIds`/`ingredientNames` + `includeOptionalIngredients`, xếp hạng `PUBLISHED` theo độ khớp; bảo vệ bằng IP rate limit (`RECIPE_SMART_SEARCH_IP`) |
+| `GET` | `/api/v1/recipes/{id}/cooking-mode` | `GUEST` | Payload tinh gọn cho **Cooking Mode & Timer** (`PUBLISHED` only: các bước `1..N`, `durationSeconds`, `tip`, `coverImageUrl`, ảnh `STEP` theo từng bước) |
+| `POST` | `/api/v1/recipes` | `USER/ADMIN` | Tạo công thức nháp (`DRAFT`, `USER_SUBMISSION`), `authorId` lấy tuyệt đối từ `CooklyUserPrincipal`; bảo vệ bằng Rate Limit `USER` + `IP` |
+| `PUT` | `/api/v1/recipes/{id}` | `USER (owner)` | Cập nhật công thức nháp hoặc bị từ chối (`DRAFT`/`REJECTED`) của bản thân (`403` nếu không phải tác giả, `422` nếu trạng thái khác; Admin cập nhật qua `/api/v1/admin/recipes/{id}`) |
+| `POST` | `/api/v1/recipes/{id}/submit-review` | `USER (owner)` | Gửi công thức từ `DRAFT`/`REJECTED` sang `PENDING_REVIEW` (`422` nếu thiếu nguyên liệu/bước nấu) |
+| `DELETE` | `/api/v1/recipes/{id}` | `USER (owner)` | Xóa mềm công thức thuộc sở hữu của người dùng hiện tại (`deletedAt = now`, giải phóng `slug`) |
 
 ### Module 5: Favorites, Reviews & Comments
 | Method | Endpoint | Quyền | Mô tả |
@@ -195,12 +201,26 @@
 | :--- | :--- | :---: | :--- |
 | `GET` | `/api/v1/admin/dashboard/summary` | `ADMIN` | Số liệu tổng quan (tổng công thức theo trạng thái, người dùng, lượt import, báo cáo mở) |
 | `GET` / `PATCH` | `/api/v1/admin/users`, `/api/v1/admin/users/{id}/status` | `ADMIN` | Quản trị danh sách tài khoản, khóa/mở khóa/đổi vai trò |
-| `POST` / `PUT` / `DELETE` | `/api/v1/admin/categories/...` | `ADMIN` | CRUD danh mục món ăn |
-| `POST` / `PUT` / `DELETE` | `/api/v1/admin/ingredients/...` | `ADMIN` | CRUD từ điển nguyên liệu chuẩn |
-| `GET` | `/api/v1/admin/recipes` | `ADMIN` | Xem toàn bộ công thức ở mọi trạng thái (`DRAFT`, `PENDING_REVIEW`, `PUBLISHED`, `REJECTED`, `ARCHIVED`) |
-| `PATCH` | `/api/v1/admin/recipes/{id}/publish` | `ADMIN` | Phê duyệt và xuất bản công thức công khai |
-| `PATCH` | `/api/v1/admin/recipes/{id}/reject` | `ADMIN` | Từ chối công thức kèm lý do (`rejectionReason`) |
-| `PATCH` | `/api/v1/admin/recipes/{id}/archive` | `ADMIN` | Lưu trữ / gỡ xuất bản công thức |
+| `GET` | `/api/v1/admin/categories` | `ADMIN` | Danh sách phân trang Category quản trị (bao gồm `inactive`, loại soft-delete), lọc `q` (`<= 100` chars) & `active`, sort allowlist (`sortOrder`, `name`, `code`, `slug`, `active`, `createdAt`, `updatedAt`) |
+| `GET` | `/api/v1/admin/categories/{id}` | `ADMIN` | Chi tiết Category theo UUID (`404` nếu không tồn tại hoặc đã xóa mềm) |
+| `POST` | `/api/v1/admin/categories` | `ADMIN` | Tạo Category mới (`201 Created` + `Location`); tự sinh `slug` từ `name` nếu trống, trả `409` nếu trùng `code`/`name`/`slug` |
+| `PUT` | `/api/v1/admin/categories/{id}` | `ADMIN` | Cập nhật Category theo UUID (`404` nếu không tồn tại, `409` nếu trùng `code`/`name`/`slug`) |
+| `PATCH` | `/api/v1/admin/categories/{id}/status` | `ADMIN` | Bật/tắt trạng thái hiển thị `active` (`UpdateCategoryStatusRequest`) |
+| `DELETE` | `/api/v1/admin/categories/{id}` | `ADMIN` | Xóa mềm Category (`deletedAt = now`, `active = false`), giải phóng `code`/`name`/`slug` tái sử dụng |
+| `GET` | `/api/v1/admin/ingredients` | `ADMIN` | Danh sách & tìm kiếm từ điển nguyên liệu quản trị (bao gồm `inactive`), lọc `q` (`2..100` chars), `ingredientGroup`, `active`, sort allowlist (`name`, `code`, `ingredientGroup`, `active`, `createdAt`, `updatedAt`) |
+| `GET` | `/api/v1/admin/ingredients/{id}` | `ADMIN` | Chi tiết nguyên liệu theo UUID (`404` nếu không tồn tại hoặc đã xóa mềm) |
+| `POST` | `/api/v1/admin/ingredients` | `ADMIN` | Tạo nguyên liệu chuẩn (`201 Created` + `Location`); server tự sinh `normalizedName`, giữ `defaultUnit` trong `allowedUnits` JSONB, trả `409` nếu trùng `code`/`normalizedName` |
+| `PUT` | `/api/v1/admin/ingredients/{id}` | `ADMIN` | Cập nhật nguyên liệu theo UUID (`404`/`409`) |
+| `PATCH` | `/api/v1/admin/ingredients/{id}/status` | `ADMIN` | Bật/tắt trạng thái hoạt động `active` (`UpdateIngredientStatusRequest`) |
+| `DELETE` | `/api/v1/admin/ingredients/{id}` | `ADMIN` | Xóa mềm nguyên liệu (`deletedAt = now`, `active = false`), giải phóng `code`/`normalizedName` |
+| `GET` | `/api/v1/admin/recipes` | `ADMIN` | Danh sách phân trang toàn bộ công thức chưa xóa mềm (`DRAFT`, `PENDING_REVIEW`, `PUBLISHED`, `REJECTED`), lọc `status`, `authorId`, `sourceType`, `category`, `difficulty`, `maxCookTime`, `maxCalories`, `tag`, `q` |
+| `GET` | `/api/v1/admin/recipes/{id}` | `ADMIN` | Chi tiết công thức quản trị gồm đầy đủ metadata kiểm duyệt (`reviewedBy`, `reviewedAt`, `rejectionReason`) |
+| `POST` | `/api/v1/admin/recipes` | `ADMIN` | Tạo mới công thức biên tập (`MANUAL`, trạng thái khởi tạo `DRAFT`) |
+| `PUT` | `/api/v1/admin/recipes/{id}` | `ADMIN` | Cập nhật công thức bất kỳ chưa xóa mềm (bảo toàn tham chiếu danh mục/nguyên liệu inactive cũ, chặn gán mới inactive) |
+| `PATCH` | `/api/v1/admin/recipes/{id}/publish` | `ADMIN` | Phê duyệt và xuất bản công thức công khai (`DRAFT`/`PENDING_REVIEW` → `PUBLISHED`) |
+| `PATCH` | `/api/v1/admin/recipes/{id}/reject` | `ADMIN` | Từ chối công thức `PENDING_REVIEW` kèm lý do bắt buộc (`rejectionReason`) |
+| `DELETE` | `/api/v1/admin/recipes/{id}` | `ADMIN` | Xóa mềm công thức (`deletedAt = now`), giải phóng `slug` tái sử dụng |
+| `PATCH` | `/api/v1/admin/recipes/{id}/archive` | `ADMIN` | *(Dự kiến Batch 04)* Lưu trữ / gỡ xuất bản công thức khi bổ sung trạng thái `ARCHIVED` ngoài V3 |
 | `GET` / `PATCH` | `/api/v1/admin/moderation/reports`, `/api/v1/admin/moderation/reports/{id}` | `ADMIN` | Xem và xử lý báo cáo vi phạm (`Content Moderation`), ẩn bình luận/review/bài cộng đồng |
 
 ### Module 10: Admin Bulk ZIP/Excel Recipe Import (`/api/v1/admin/imports`)
@@ -212,3 +232,9 @@
 | `DELETE` | `/api/v1/admin/imports/{batchId}` | `ADMIN` | Hủy bỏ một phiên Preview chưa xác nhận và dọn dẹp tệp tạm |
 | `GET` | `/api/v1/admin/imports` | `ADMIN` | Lịch sử các lần Import công thức |
 | `GET` | `/api/v1/admin/imports/{batchId}` | `ADMIN` | Chi tiết từng dòng `recipe_code` và lỗi/kết quả trong một đợt Import |
+
+### Module 11: Media Upload, Domain Binding & Cleanup Lifecycle (`/api/v1/media`) *(WP07-C/D COMPLETED)*
+| Method | Endpoint | Quyền | Mô tả |
+| :--- | :--- | :---: | :--- |
+| `POST` | `/api/v1/media/images` | `USER` (`RECIPE_IMAGE`) / `ADMIN` (cả 3 scope) | Upload 1 ảnh (`multipart/form-data` parts `file` + `scope` [`RECIPE_IMAGE`, `CATEGORY_IMAGE`, `INGREDIENT_IMAGE`], tối đa 5 MB, JPEG/PNG/static WebP, 4096x4096, 16,777,216 px); tự động gỡ EXIF/GPS/IPTC/XMP ở backend + `fl_force_strip` Cloudinary, reserve `UPLOAD_PENDING` trước khi upload ngoài DB transaction → `STAGED` (24h), tự động cleanup/giữ recovery nếu `public_id` mismatch (`503 MEDIA_STORAGE_INVALID_RESPONSE`); rate limit `USER` + `IP` (`429` + `Retry-After`); trả `201 Created` + `Location` + `Cache-Control: no-store`. Khi gắn vào Recipe/Category/Ingredient dưới `APP_MEDIA_STRICT_ASSET_VERIFICATION=true`, ảnh `STAGED` được claim `STAGED → ATTACHED` và ghi đè URL bằng `MediaAsset.secureUrl` |
+| `DELETE` | `/api/v1/media/images/staged/{assetId}` | `USER` (owner) / `ADMIN` | Hủy một asset đang `STAGED` (`DELETE_PENDING` commit trước khi gọi provider destroy ngoài DB transaction → `DELETED` khi `ok`/`not found`, giữ `DELETE_PENDING` khi lỗi upstream `503`); từ chối `ATTACHED` bằng `409`; idempotent khi đã `DELETED`. Ngoài ra, khi gỡ ảnh khỏi Recipe/Category/Ingredient mà không còn tham chiếu cross-module, hệ thống tự động chuyển `ATTACHED → DELETE_PENDING`, kích hoạt xóa nhanh `AFTER_COMMIT` và đảm bảo thu hồi định kỳ qua `MediaCleanupScheduler` |
