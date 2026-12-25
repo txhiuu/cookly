@@ -1,0 +1,24 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5433}/${TEST_DB_NAME:cookly_test}
+    username: ${DB_USERNAME:cookly}
+    password: ${DB_PASSWORD:}
+  jpa:
+    show-sql: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+
+app:
+  security:
+    jwt:
+      secret: Y29va2x5LXRlc3Qtb25seS1qd3Qtc2lnbmluZy1rZXktMjAyNi0zMmJ5dGVz
+      issuer: cookly-api
+      audience: cookly-clients
+      access-expiration-seconds: 900
+      refresh-expiration-seconds: 604800
+      clock-skew-seconds: 0
+    csrf:
+      secret: Y29va2x5LXRlc3Qtb25seS1jc3JmLWhtYWMta2V5LTIwMjYtMzJieXRlcyE=
+      clock-skew-seconds: 0

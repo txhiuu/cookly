@@ -1,0 +1,274 @@
+# ARCHITECTURE DECISIONS (ADR) – COOKLY
+
+Tài liệu này lưu trữ các **Architecture Decision Records (ADRs)** đã được thống nhất ngay từ giai đoạn khởi tạo **BATCH 01** làm kim chỉ nam cho toàn bộ quá trình triển khai từ Batch 02 đến Batch 09.
+
+---
+
+## ADR-001: Cấu trúc Monorepo cho toàn hệ sinh thái Cookly
+
+- **Trạng thái:** Đã chốt (Accepted)
+- **Bối cảnh:** Cookly gồm Website (Next.js), Mobile App (Expo), Backend (Spring Boot), Database scripts/configs và bộ tài liệu kiến trúc liên kết chặt chẽ.
+- **Quyết định:** Tổ chức toàn bộ dự án trong một Monorepo duy nhất `cookly/` gồm `docs/`, `backend/`, `web/`, `mobile/`, `database/`.
+- **Lý do:**
+  - Dễ đồng bộ API Contract, Schema và Design System giữa Web, Mobile và Backend.
+  - Quản lý lộ trình 9 Batch và trạng thái triển khai tập trung tại một chỗ.
+- **Hệ quả:** Cần cấu hình `.gitignore` chuẩn xác cho đa hệ sinh thái (Java/Maven + Node/Next.js + Expo + Docker/PostgreSQL) và tách rõ phạm vi build/deploy cho từng thư mục.
+
+---
+
+## ADR-002: Một Backend duy nhất theo kiến trúc Modular Monolith (Spring Boot)
+
+- **Trạng thái:** Đã chốt (Accepted)
+- **Bối cảnh:** Hệ thống phục vụ cả Website (kèm Admin Dashboard) và Mobile App (Android/iOS), đòi hỏi thống nhất quy tắc nghiệp vụ, dữ liệu công thức, xác thực và tài khoản người dùng.
+- **Quyết định:** Xây dựng **duy nhất một Backend** sử dụng **Java + Spring Boot** theo kiến trúc **Modular Monolith** (chia module theo domain nghiệp vụ), không xây dựng hai Backend riêng và không tách Microservices ở giai đoạn này.
+- **Lý do:**
+  - Loại bỏ trùng lặp logic nghiệp vụ giữa Web và Mobile.
+  - Đảm bảo tính toàn vẹn giao dịch ACID (đặc biệt với quy trình ZIP Import nhiều bảng và Meal Planner → Shopping List).
+  - Ranh giới module rõ ràng (`auth`, `recipe`, `planner`, `recipeimport`, `admin`, `media`...) giúp code sạch, dễ kiểm thử JUnit/Mockito và sẵn sàng tách service về sau nếu quy mô tăng vọt.
+- **Hệ quả:** Bắt buộc giữ kỷ luật không tạo phụ thuộc vòng giữa các module và giao tiếp qua Service interface.
+
+---
+
+## ADR-003: PostgreSQL làm Database duy nhất & Flyway quản lý Schema Migration
+
+- **Trạng thái:** Đã chốt (Accepted)
+- **Bối cảnh:** Dữ liệu của Cookly có cấu trúc quan hệ chặt chẽ (công thức – nguyên liệu – bước nấu – dinh dưỡng – đánh giá – kế hoạch bữa ăn – lịch sử import) và cần truy vấn lọc/tìm kiếm thông minh.
+- **Quyết định:** Dùng **PostgreSQL** làm cơ sở dữ liệu duy nhất kết hợp **Spring Data JPA / Hibernate** và **Flyway** cho versioned SQL migrations.
+- **Lý do:**
+  - PostgreSQL mạnh về tính toàn vẹn khóa ngoại, `JSONB` (lưu chi tiết preview/error của Import Batch), indexing tìm kiếm và giao dịch đáng tin cậy.
+  - Flyway đảm bảo schema đồng nhất hoàn toàn giữa môi trường local Docker Compose, staging và production.
+- **Hệ quả:** Không dùng auto-DDL (`ddl-auto=update`) trên môi trường chính; mọi thay đổi bảng phải có migration script kèm rollback/kiểm tra cẩn thận.
+
+---
+
+## ADR-004: Next.js App Router cho Website & Tích hợp Admin Dashboard
+
+- **Trạng thái:** Đã chốt (Accepted)
+- **Bối cảnh:** Website vừa cần trải nghiệm tạp chí ẩm thực chuẩn SEO cho khách vãng lai (`GUEST`), vừa cần vùng tương tác cá nhân (`USER`) và hệ thống quản trị (`ADMIN`).
+- **Quyết định:** Sử dụng **Next.js (App Router), React, TypeScript, Tailwind CSS, TanStack Query, Axios, React Hook Form, Zod**; tích hợp **Admin Dashboard** ngay trong ứng dụng Web (phân tách route `/admin/*` và bảo vệ bằng phân quyền `ADMIN`).
+- **Lý do:**
+  - Next.js App Router hỗ trợ tốt cả SSR/SEO cho trang công thức công khai lẫn CSR giàu tương tác cho trang quản trị và Meal Planner.
+  - Tích hợp Admin Dashboard vào cùng ứng dụng Next.js giúp tái sử dụng design tokens, Axios client, Zod schemas và giảm chi phí bảo trì một frontend thứ ba.
+- **Hệ quả:** Cần tách rõ layout, middleware/route guard và code-splitting giữa phần Public Editorial và phần Admin Dashboard.
+
+---
+
+## ADR-005: React Native + Expo cho Mobile App (Personal Cooking Assistant)
+
+- **Trạng thái:** Đã chốt (Accepted)
+- **Bối cảnh:** Cookly cần ứng dụng di động trên Android và iOS tối ưu cho trải nghiệm trong gian bếp (Cooking Mode, Timer, Shopping List, Push Notification).
+- **Quyết định:** Sử dụng **React Native, Expo, TypeScript, Expo Router, Zustand, TanStack Query, Axios, React Hook Form, Zod, Expo Notifications, Expo SecureStore**.
+- **Lý do:**
+  - Chia sẻ tư duy TypeScript, TanStack Query, Axios, React Hook Form và Zod với đội Web.
+  - Expo Router giúp cấu trúc màn hình nhất quán; SecureStore bảo mật JWT cấp hệ điều hành; Expo Notifications hỗ trợ đẩy thông báo mượt mà; Zustand gọn nhẹ cho state tức thời như Cooking Timer và bước nấu đang mở.
+- **Hệ quả:** Chỉ khởi tạo Mobile App ở Batch 07 sau khi Backend và Website đã ổn định hợp đồng API.
+
+---
+
+## ADR-006: Chiến lược Xác thực Stateless JWT + Refresh Token & RBAC 3 vai trò
+
+- **Trạng thái:** Đã chốt (Accepted)
+- **Bối cảnh:** Một tài khoản người dùng phải đăng nhập liền mạch trên cả Website và Mobile App với 3 vai trò `GUEST`, `USER`, `ADMIN`.
+- **Quyết định:** Sử dụng **Spring Security + JWT Access Token** (ngắn hạn) kết hợp **Refresh Token** quản lý vòng đời trong PostgreSQL (`refresh_tokens`).
+- **Lý do:**
+  - Tương thích tự nhiên với cả Web Browser và Native Mobile Client (Bearer Token + Refresh flow).
+  - Cho phép thu hồi phiên khi logout, đổi mật khẩu hoặc khóa tài khoản bởi Admin.
+- **Hệ quả:** Client Web và Mobile đều phải cấu hình Axios interceptor xử lý `401` refresh token an toàn, tránh race condition khi nhiều request hết hạn cùng lúc.
+
+---
+
+## ADR-007: Quản lý hình ảnh tập trung qua Cloudinary
+
+- **Trạng thái:** Đã chốt (Accepted)
+- **Bối cảnh:** Công thức nấu ăn đòi hỏi lượng ảnh lớn (ảnh bìa, thư viện ảnh, ảnh từng bước nấu) phục vụ cả Desktop màn hình lớn lẫn Mobile băng thông di động.
+- **Quyết định:** Lưu trữ toàn bộ file ảnh trên **Cloudinary**, thực hiện upload qua tầng dịch vụ Backend (`media` module) và lưu `image_url` + `cloudinary_public_id` trong PostgreSQL.
+- **Lý do:**
+  - Giảm tải hoàn toàn việc lưu/serve file nhị phân khỏi Backend Server.
+  - Tận dụng Cloudinary CDN và biến đổi kích thước/định dạng tự động cho Web Desktop vs Mobile.
+  - Giữ `API Secret` an toàn ở phía Backend, đặc biệt trong luồng Import hàng loạt từ ZIP.
+- **Hệ quả:** Cần xử lý đồng bộ sạch sẽ giữa Cloudinary và DB transaction khi thay thế/xóa ảnh trong quy trình cập nhật công thức.
+
+---
+
+## ADR-008: Cơ chế Import hàng loạt qua gói ZIP + Excel 4 Sheet & Cổng kiểm duyệt
+
+- **Trạng thái:** Đã chốt (Accepted)
+- **Bối cảnh:** Đội ngũ nội dung cần nhập và cập nhật số lượng lớn công thức kèm nhiều ảnh minh họa một cách có kiểm soát và ít sai sót.
+- **Quyết định:** Thiết kế gói `cookly_recipes_import.zip` chứa `cookly_recipes.xlsx` (4 sheet: `Recipes`, `Ingredients`, `CookingSteps`, `RecipeImages` liên kết bằng `recipe_code`) và thư mục `images/`. Áp dụng quy trình **2 pha (Preview → Confirm)** và luôn đưa dữ liệu import vào **`DRAFT` hoặc `PENDING_REVIEW`**.
+- **Lý do:**
+  - Pha Preview giúp Admin phát hiện toàn bộ lỗi thiếu ảnh, sai tham chiếu `recipe_code` hoặc công thức sắp bị ghi đè trước khi đẩy ảnh lên Cloudinary hay sửa DB.
+  - Cấm tự động Publish bảo vệ chất lượng nội dung hiển thị trên nền tảng.
+- **Hệ quả:** Backend cần thư viện đọc Excel (Apache POI ở Batch 04) và cơ chế lưu trữ tạm an toàn cho file Preview trước khi Admin Confirm.
+
+---
+
+## ADR-009: Lộ trình triển khai 9 Batch tuần tự theo chiến lược Web-First
+
+- **Trạng thái:** Đã chốt (Accepted)
+- **Bối cảnh:** Dự án đa nền tảng có nhiều nghiệp vụ liên kết nhau; nếu làm dàn trải cùng lúc cả Web và Mobile sẽ dễ phát sinh sửa API liên tục và vỡ kiến trúc.
+- **Quyết định:** Chia dự án thành **9 Batch tuần tự**, không nhảy Batch: hoàn thiện Backend → Web Core → Admin & Import → Web Advanced → Web Release & Mobile Prep → Mobile Core → Mobile Advanced → Final Release.
+- **Lý do:**
+  - Website và Admin Dashboard đóng vai trò kiểm chứng thực tế toàn bộ dữ liệu và quy trình vận hành trước khi Mobile tiêu thụ API.
+  - Giảm rủi ro làm lại UI/API trên Mobile.
+- **Hệ quả:** Tuân thủ nghiêm ngặt thứ tự Batch và điều kiện nghiệm thu trong `MASTER_ROADMAP.md` và `IMPLEMENTATION_STATUS.md`.
+
+---
+
+## ADR-010: Thiết kế trải nghiệm riêng theo thiết bị trên cùng một Brand System
+
+- **Trạng thái:** Đã chốt (Accepted)
+- **Bối cảnh:** Bối cảnh dùng Cookly trên Desktop (lướt tạp chí, lên thực đơn, quản trị) khác hoàn toàn bối cảnh dùng điện thoại trong gian bếp (đứng nấu, tay ướt, đi chợ).
+- **Quyết định:** Thống nhất tuyệt đối Brand **COOKLY**, tagline *"Mỗi ngày một món ngon"* và bảng 7 màu Warm Modern, nhưng tách biệt chiến lược UI/UX: **Editorial Food Experience** cho Web và **One-Handed Personal Cooking Assistant** cho Mobile.
+- **Lý do:** Tối đa hóa tính hữu dụng thực tế trên từng nền tảng thay vì biến Mobile thành bản thu nhỏ gượng ép của Website.
+- **Hệ quả:** Team frontend và mobile cần thiết kế component và luồng màn hình đặc thù dựa trên `DESIGN_SYSTEM.md`.
+
+---
+
+## ADR-011: Chốt phiên bản công nghệ LTS/Stable tại Batch 01 – Step 2
+
+- **Trạng thái:** Đã chốt (Accepted)
+- **Bối cảnh:** Bước scaffold nền tảng yêu cầu chọn các phiên bản ổn định, tương thích lẫn nhau dựa trên môi trường máy phát triển thực tế và tài liệu phát hành chính thức.
+- **Quyết định:**
+  - **Java & Backend:** Java `21.0.11 LTS` + Spring Boot `4.2.1` + Springdoc OpenAPI `3.3.0` + Maven `3.9.11` (dùng starter chuẩn Spring Boot 4.x: `spring-boot-starter-webmvc`, `spring-boot-starter-flyway`, `flyway-database-postgresql`).
+  - **Web Frontend:** Node.js `v24.14.0` (LTS) + npm `11.21.0` + Next.js `16.5.3` + React `19.3.1` + TypeScript `^5` + Tailwind CSS `4.3.3` + `@tanstack/react-query ^5.108.9` + `axios ^1.22.0`.
+  - **Database Container:** `postgres:18-alpine`.
+- **Lý do:**
+  - Java 21 LTS và Node.js 24 LTS trùng khớp trực tiếp với toolchain sẵn có trên máy phát triển, đảm bảo hỗ trợ dài hạn.
+  - Spring Boot `4.2.1` là bản ổn định mặc định trên Spring Initializr tương thích đầy đủ Java 21, Hibernate 7, Flyway modular và Springdoc `3.3.0`.
+  - Next.js `16.5.3` kết hợp React `19.3.1` và Tailwind CSS `4.3.3` là bản phát hành ổn định hiện hành với App Router và Turbopack mặc định.
+  - `postgres:18-alpine` đồng nhất thế hệ PostgreSQL 18 với môi trường host và nằm trong chu kỳ hỗ trợ 5 năm của PostgreSQL.
+- **Hệ quả:** Các tính năng cài đặt ở Batch 02–06 sẽ giữ ổn định trên bộ phiên bản nền tảng này; `mobile/` vẫn giữ nguyên chưa chốt version Expo SDK cho đến Batch 07.
+
+---
+
+## ADR-012: Đặt Docker Compose ở Root Monorepo & Cấu hình PostgreSQL 18 an toàn
+
+- **Trạng thái:** Đã chốt (Accepted)
+- **Bối cảnh:** Môi trường phát triển cục bộ có sẵn dịch vụ PostgreSQL chạy trên cổng `5432`, đồng thời PostgreSQL 18 Docker image đã thay đổi đường dẫn volume chuẩn từ `/var/lib/postgresql/data` sang `/var/lib/postgresql`.
+- **Quyết định:**
+  - Đặt file `compose.yaml` tại thư mục gốc `cookly/` cùng `.env.example`.
+  - Sử dụng `postgres:18-alpine`, mount named volume `cookly_postgres_data:/var/lib/postgresql`, bắt buộc truyền `POSTGRES_PASSWORD` qua biến môi trường (không hardcode), cấu hình `pg_isready` healthcheck và `restart: unless-stopped`.
+  - Hỗ trợ tùy biến cổng qua `${POSTGRES_PORT:-5433}:5432` (mặc định `5433`).
+- **Lý do:**
+  - Tránh xung đột trực tiếp với dịch vụ PostgreSQL cục bộ đang chiếm cổng `5432` nhưng vẫn cho phép lập trình viên đổi sang `5432` qua `.env`.
+  - Tuân thủ đúng breaking change về `PGDATA` của `postgres:18` Docker image.
+- **Hệ quả:** Cấu hình datasource mặc định của Spring Boot (`application.yml`) đọc `DB_PORT` (mặc định `5433`) từ môi trường hoặc file `.env` tại thư mục gốc thông qua `spring.config.import`.
+
+---
+
+## ADR-013: Tinh chỉnh kiến trúc Schema PostgreSQL (Batch 02 – WP02)
+
+- **Trạng thái:** Đã chốt (Accepted)
+- **Bối cảnh:** Khi chuẩn hóa thiết kế cơ sở dữ liệu sang Flyway SQL migrations thực tế ở Batch 02, cần đảm bảo tính toàn vẹn dữ liệu đa phương thức xác thực, vòng đời Refresh Token rotation, xóa mềm không gây kẹt unique constraint, và liên kết an toàn giữa ảnh bước nấu với bước nấu.
+- **Quyết định:**
+  1. Chuẩn hóa **UUID Primary Keys** (`UUID DEFAULT gen_random_uuid()`) trên toàn bộ bảng thực thể.
+  2. Tách bảng **`roles`**, **`user_roles`**, **`user_auth_identities`**, và **`auth_verification_tokens`** thay vì gộp role và provider đơn lẻ vào `users`; cho phép `users.username` và `users.password_hash` nullable để sẵn sàng cho OAuth.
+  3. Thiết kế `refresh_tokens` với `token_hash`, `token_family_id` và self-reference FK `replaced_by_token_id` (`ON DELETE SET NULL`) để hỗ trợ token rotation và phát hiện reuse.
+  4. Dùng **Case-insensitive Unique Index** cho `users(LOWER(email))` và **Partial Unique Index** (`WHERE deleted_at IS NULL` / `WHERE username IS NOT NULL`) cho `users.username`, `categories` (`slug`, `name`, `code`), `ingredients` (`code`, `normalized_name`), và `recipes.slug`.
+  5. Liên kết `recipe_images` tới `cooking_steps` qua `cooking_step_id` và composite FK `(cooking_step_id, recipe_id)` `ON DELETE CASCADE` kèm `CHECK` constraint bảo đảm chỉ ảnh loại `STEP` mới gắn bước nấu và bước đó phải thuộc đúng công thức.
+  6. Dùng `NUMERIC(10,3)` cho định lượng nguyên liệu, `TIMESTAMPTZ` cho mọi mốc thời gian, `VARCHAR` + `CHECK` constraints cho status/enum, và chỉ định rõ `ON DELETE` trên toàn bộ khóa ngoại.
+  7. Kích hoạt extension **`pg_trgm`** (`1.6`) sau khi kiểm chứng trực tiếp khả năng cài đặt và tương thích trên PostgreSQL `18.7` + Flyway `12.11.0`.
+- **Lý do:** Đảm bảo schema an toàn tuyệt đối ở tầng cơ sở dữ liệu, sẵn sàng cho các tính năng Auth (OAuth/Rotation/Email verification), Category soft-delete và Recipe Core trước khi viết Entity/Repository.
+- **Hệ quả:** Các bảng của Batch 04–08 khi bổ sung sau này phải sử dụng khóa ngoại `UUID` đồng bộ và tuân thủ các quy ước `TIMESTAMPTZ` / `CHECK` / `ON DELETE` trên; môi trường production dùng managed PostgreSQL cần bảo đảm quyền hoặc cài sẵn extension `pg_trgm`.
+
+---
+
+## ADR-014: Vận chuyển Refresh Token tách kênh (HttpOnly Cookie cho Web vs SecureStore Body cho Mobile) & Concurrent Rotation
+
+- **Trạng thái:** Đã chốt (Accepted)
+- **Bối cảnh:** Web Browser đối mặt nguy cơ XSS với `localStorage` và CSRF với Cookie; trong khi React Native + Expo không sử dụng Cookie Jar trình duyệt mà dùng `Expo SecureStore`. Ngoài ra, các client hiện đại (TanStack Query) có thể bắn nhiều request `401` đồng thời.
+- **Quyết định:**
+  - Dùng chung một `AuthService` và một bảng `refresh_tokens` (chỉ lưu `SHA-256` hash của opaque 256-bit token, kèm `token_family_id` và `replaced_by_token_id`).
+  - **Web:** Access Token giữ trong memory; Refresh Token đặt trong `HttpOnly` cookie (`Path=/api/v1/auth`, `Secure` trên HTTPS) bảo vệ bằng **Double-Submit Cookie (`X-CSRF-TOKEN`) + kiểm tra `Origin`**.
+  - **Mobile:** Access Token giữ trong memory (Zustand); Refresh Token lưu trong `Expo SecureStore` và truyền qua JSON request/response body.
+  - **Concurrency:** Backend khóa dòng `PESSIMISTIC_WRITE` khi xoay token; cho phép cửa sổ đồng thời ngắn (5 giây) trả `409 REFRESH_CONCURRENT_CONFLICT` không thu hồi family nếu token vừa mới được xoay hợp lệ, và thu hồi toàn bộ `token_family_id` nếu phát hiện tái sử dụng bất thường.
+- **Lý do:** Đạt mức bảo mật cao nhất phù hợp từng nền tảng mà vẫn giữ duy nhất một cơ chế quản lý phiên ở Backend.
+- **Hệ quả:** Client Web phải bật `withCredentials: true` và đính kèm `X-CSRF-TOKEN` khi gọi `/auth/refresh` hoặc `/auth/logout`; cả Web và Mobile đều dùng single-flight mutex ở Axios interceptor.
+
+---
+
+## ADR-015: Xác thực Google thống nhất bằng Google ID Token Verification & Chống Pre-Account Hijacking
+
+- **Trạng thái:** Đã chốt (Accepted)
+- **Bối cảnh:** Cả Web và Mobile cần hỗ trợ đăng nhập Google trên cùng Backend mà không tin tưởng dữ liệu do client tự khai báo và tránh lỗi bảo mật chiếm quyền tài khoản chưa xác minh email.
+- **Quyết định:**
+  - Dùng chung một endpoint `POST /api/v1/auth/oauth/google` nhận `idToken` từ Google.
+  - Backend dùng `GoogleIdTokenVerifier` xác minh chữ ký (JWKS), `iss`, `aud` (allowlist Web/iOS/Android Client IDs), `exp`, và bắt buộc `email_verified = true`.
+  - Liên kết thông qua bảng `user_auth_identities(provider='GOOGLE', provider_user_id=sub)`. Nếu email đã tồn tại ở tài khoản `LOCAL`, chỉ tự động liên kết khi tài khoản `LOCAL` đó đã `email_verified = true`; nếu chưa xác minh email, từ chối với `409`.
+- **Lý do:** Bảo vệ toàn vẹn danh tính người dùng trên cả hai nền tảng và ngăn chặn tấn công Pre-Account Hijacking.
+- **Hệ quả:** Yêu cầu cấu hình `GOOGLE_CLIENT_IDS` qua biến môi trường; không giả lập thành công khi thiếu credentials.
+
+---
+
+## ADR-016: Khởi tạo tài khoản ADMIN đầu tiên bằng Environment-Gated Bootstrap (Không mật khẩu mặc định)
+
+- **Trạng thái:** Đã chốt (Accepted)
+- **Bối cảnh:** Flyway `V1` chỉ seed bảng `roles` (`USER`, `ADMIN`) và cấm tạo sẵn tài khoản Admin với mật khẩu mặc định trong SQL/code.
+- **Quyết định:** Triển khai cơ chế bootstrap có điều kiện (`APP_BOOTSTRAP_ADMIN_ENABLED=false` mặc định). Khi vận hành lần đầu, quản trị viên truyền thông tin qua biến môi trường/secret manager và bật cờ một lần; hệ thống chỉ tạo Admin khi chưa có user nào giữ role `ADMIN`.
+- **Lý do:** Loại bỏ hoàn toàn rủi ro lộ mật khẩu Admin mặc định trong repository.
+- **Hệ quả:** Tài liệu vận hành phải hướng dẫn rõ quy trình bật/tắt cờ bootstrap khi khởi tạo môi trường mới.
+
+---
+
+## ADR-017: Mã hóa JWT Secret bằng Base64, Ghim Thuật Toán `HS256` và Chuẩn SHA-256 Hex cho Opaque Token (WP04-A1)
+
+- **Trạng thái:** Đã chốt (Accepted)
+- **Bối cảnh:** Khi triển khai JWT Token Core với JJWT `0.13.0` trên Spring Boot `4.2.1` (Java `21`), cần tránh sai lệch encoding của chuỗi secret giữa các môi trường, tránh lỗ hổng hạ cấp/hoán đổi thuật toán (`alg=none` hoặc dùng key >= 512 bit để ký `HS512`), và đồng bộ định dạng digest `refresh_tokens.token_hash`.
+- **Quyết định:**
+  1. `JWT_SECRET` bắt buộc là chuỗi **Base64** đại diện cho ít nhất `32 bytes` (`256 bits`) và được kiểm tra fail-fast khi khởi động ứng dụng (`JwtConfig` + `JwtProperties`), từ chối giá trị rỗng, Base64 sai định dạng, key yếu/entropy thấp, chuỗi placeholder (`change_me`, `default`...) và chặn key `test-only` ở mọi profile ngoài `test`.
+  2. `JwtService` sử dụng JJWT `0.13.0` (`SecretKeySpec` với `HmacSHA256`), ghim chặt `HS256` cả khi ký (`.signWith(..., Jwts.SIG.HS256)`) lẫn khi kiểm tra header của JWS đã giải mã; mọi claim `roles` trong Access Token chỉ mang tính tham chiếu, quyền thực thi cuối cùng do `WP04-A2` tải trực tiếp từ PostgreSQL.
+  3. `TokenHashUtils` sinh opaque token tối thiểu `32 bytes` bằng `SecureRandom`, encode `Base64URL` không padding, băm `SHA-256` thành chuỗi hex chữ thường `64` ký tự và đối chiếu an toàn hằng thời gian bằng `MessageDigest.isEqual`.
+- **Lý do:** Loại bỏ rủi ro cấu hình yếu ở production, ngăn nhầm lẫn UTF-8 encoding, bảo toàn nguyên tắc zero raw token trong PostgreSQL và tương thích sạch với `VARCHAR(255)` ở schema `V1`.
+- **Hệ quả:** Môi trường `dev` và `production` bắt buộc cấp biến `JWT_SECRET` hợp lệ (ví dụ sinh bằng `openssl rand -base64 32`); `application.yml` không giữ bất kỳ giá trị secret mặc định nào.
+
+---
+
+## ADR-018: CSRF Bootstrap qua JSON + `HttpOnly` Host-only Cookie & Strict Origin Validation (WP04-A3.2)
+
+- **Trạng thái:** Đã chốt (Accepted) — *Bổ sung & tinh chỉnh `ADR-014`*
+- **Bối cảnh:** Khi Website Next.js triển khai khác origin với Backend API (ví dụ `https://cookly.vn` gọi `https://api.cookly.vn`), JavaScript phía trình duyệt không thể dùng `document.cookie` để đọc cookie gắn trên domain API nếu cookie đặt `HttpOnly=false` hoặc khác domain, đồng thời việc tắt `HttpOnly` làm tăng rủi ro tiếp cận cookie từ script.
+- **Quyết định:**
+  1. Triển khai endpoint **`GET /api/v1/auth/csrf`** (`Cache-Control: no-store`, stateless không session/DB) trả token `256-bit` (`SecureRandom` + `Base64URL`) trong JSON response cho client từ CORS allowlist đọc được, đồng thời set cookie `cookly_csrf_token` với **`HttpOnly=true`**, **`Secure=true` mặc định trên Production**, **Host-only** (không set `Domain`), `Path=/api/v1/auth`.
+  2. Triển khai `CookieCsrfValidationFilter` + `OriginAllowlistValidator` (so khớp chặt chẽ `scheme + host + effectivePort`, fallback `Referer` khi thiếu `Origin`, từ chối `null`/wildcard/prefix spoofing) trước `JwtAuthenticationFilter`, và chuẩn hóa phản hồi `403 ORIGIN_NOT_ALLOWED` ngay cả ở tầng `CorsFilter` thông qua `JsonErrorCorsProcessor`.
+  3. Bảo vệ toàn bộ các request mang `cookly_refresh_token` hoặc phát hành/thu hồi Auth Cookie (`/login`, `/register`, `/refresh`, `/logout`, `/oauth/google`), miễn CSRF cho Native Mobile không cookie/không Origin (`X-Client-Platform: IOS|ANDROID`) và Bearer-only requests không mang Auth Cookie; từ chối bypass nếu request có Auth Cookie.
+- **Lý do:** Đảm bảo cross-origin Next.js hoạt động mượt mà với cookie CSRF hoàn toàn `HttpOnly`, ngăn Login CSRF/Session CSRF và ngăn giả mạo `X-Client-Platform` trên trình duyệt.
+- **Hệ quả:** Client Web phải gọi `GET /api/v1/auth/csrf` với `credentials: include` / `withCredentials: true` và gửi header `X-CSRF-TOKEN` cho mọi luồng auth cookie; không làm suy giảm mặc định `Secure=true` trong cấu hình nguồn.
+
+---
+
+## ADR-019: Signed Double-Submit CSRF (HMAC-SHA256), Session Binding & `__Host-` Cookie Prefix Hardening
+
+- **Trạng thái:** Đã chốt (Accepted) — *Nâng cấp bảo mật cho `ADR-018`*
+- **Bối cảnh:** Double-Submit CSRF không chữ ký (`cookie == header`) vẫn tồn tại rủi ro khi kẻ tấn công chèn được cookie qua sibling subdomain (Cookie Tossing / Parent-Domain Cookie Injection), chèn cookie trùng tên, hoặc ép phiên đăng nhập bằng token từ phiên khác (Login CSRF).
+- **Quyết định:**
+  1. **Signed Double-Submit (HMAC-SHA256):** Token CSRF sử dụng định dạng `v1.<ctx>.<iat>.<exp>.<nonce256>.<hmacSha256>`, ký qua `CSRF_SECRET` (`>= 256-bit` Base64, kiểm tra startup fail-fast tách biệt hoàn toàn với `JWT_SECRET` bằng `CsrfProperties` + `JwtConfig`), đối chiếu toàn bộ token và chữ ký hằng thời gian qua `MessageDigest.isEqual`.
+  2. **Context & Session Binding không cần DB query:** Cookie `HttpOnly` `__Host-cookly_sid` mang định danh ổn định gắn vào HMAC: `PRE_AUTH` (`pre_<256-bit>`) cho `/login`, `/register`, `/oauth/google`; và `AUTH_SESSION` (`auth_<token_family_id>`) cho `/refresh`, `/logout`, cookie-based `/logout-all` và request mang `cookly_refresh_token` — bảo toàn tính hợp lệ qua Refresh Token Rotation (`RT_1 -> RT_2`) trong cùng session family nhưng chặn chéo phiên và chéo ngữ cảnh.
+  3. **`__Host-` Prefix & Duplicate Rejection:** Production HTTPS (`application.yml`, xác thực bởi `AuthCookieProperties.validate(true)`) bắt buộc `__Host-cookly_csrf_token` và `__Host-cookly_sid` dùng `Secure=true`, `Path=/`, không `Domain`; profile Local HTTP `dev` (`application-dev.yml`) dùng cấu hình tách biệt `cookly_csrf_token`/`cookly_sid` (`Path=/api/v1/auth`, `Secure=false`). `SecurityCookieUtils` kiểm tra cả raw `Cookie` headers lẫn `HttpServletRequest.getCookies()` để từ chối `403` mọi request có cookie trùng tên và bỏ qua cookie không mang `__Host-`.
+- **Lý do:** Đạt chuẩn phòng vệ OWASP Signed Double-Submit chống Cookie Tossing, Login CSRF và Session CSRF mà vẫn giữ nguyên kiến trúc stateless, không phát sinh truy vấn DB trong CSRF filter và không suy giảm Production HTTPS.
+- **Hệ quả:** Cả `JWT_SECRET` và `CSRF_SECRET` (hai khóa 256-bit Base64 riêng biệt) đều bắt buộc trong biến môi trường khi chạy/triển khai ứng dụng.
+
+---
+
+## ADR-020: Per-Operation OpenAPI `bearerAuth` Security & Tách Ranh Giới Swagger UI với Web Cookie/CSRF (WP04-A3.3)
+
+- **Trạng thái:** Đã chốt (Accepted)
+- **Bối cảnh:** Khi kích hoạt Swagger Authorize để thử nghiệm Bearer JWT trong OpenAPI, việc gắn `SecurityRequirement` toàn cục lên toàn bộ đối tượng `OpenAPI` sẽ làm Swagger UI đánh dấu sai các endpoint công khai (`/api/v1/health`, `/api/v1/auth/csrf`, public Auth) là bắt buộc Bearer JWT, đồng thời gây hiểu nhầm rằng Bearer Authorize đại diện cho luồng bảo mật Cookie + CSRF phía Web.
+- **Quyết định:**
+  1. Định nghĩa `bearerAuth` (`type: http`, `scheme: bearer`, `bearerFormat: JWT`) trong `components.securitySchemes` tại `OpenApiConfig`, tuyệt đối **không** thêm `security` toàn cục lên root `OpenAPI` và không đưa `JWT_SECRET`/`CSRF_SECRET` hay controller giả vào đặc tả live.
+  2. Triển khai `OperationCustomizer` và `OpenApiCustomizer` đồng bộ theo `SecurityConfig`: gắn `bearerAuth` và mô tả `401` (`403` cho `@PreAuthorize`/`/api/v1/admin/**` yêu cầu `ROLE_ADMIN`) cho đúng các endpoint cần Bearer JWT, giữ public endpoints (`@SecurityRequirements` rỗng hoặc thuộc public policy) không mang yêu cầu Bearer, và bổ sung ghi chú Web Cookie + Signed Double-Submit CSRF cho các auth endpoints sử dụng cookie.
+- **Lý do:** Đặc tả OpenAPI (`/v3/api-docs`) và Swagger UI phản ánh trung thực kiến trúc Dual-Transport (Web HttpOnly Cookie + CSRF vs Bearer JWT) ngay cả khi mở rộng `AuthController` và Domain Controllers ở các WP/Batch tiếp theo.
+- **Hệ quả:** Mọi controller mới từ `WP04-B` và `WP05+` tự động kế thừa chính sách phân loại security; các GET công khai mới dùng `@SecurityRequirements` rỗng (hoặc bổ sung vào allowlist công khai) để giữ sạch đặc tả.
+
+---
+
+## ADR-021: Vô Hiệu Hóa Access Token Tức Thời Qua `users.auth_version` Thay Cho `token_valid_after` (WP04-C2)
+
+- **Trạng thái:** Đã chốt (Accepted) — *Bổ sung Migration `V4__add_user_auth_version.sql`*
+- **Bối cảnh:** Khi người dùng thực hiện `POST /api/v1/auth/password/reset` hoặc `password/change`, việc thu hồi toàn bộ `refresh_tokens` chưa đủ vì JWT Access Token cũ còn hạn (tối đa 15 phút) của tài khoản vẫn đang `ACTIVE` vẫn qua được kiểm tra chữ ký và trạng thái user. Hai phương án đã được đánh giá: (1) thêm `users.token_valid_after TIMESTAMPTZ` so với claim `iat`, hoặc (2) thêm bộ đếm nguyên đơn điệu `users.auth_version BIGINT NOT NULL DEFAULT 0` kèm claim `auth_version` trong JWT.
+- **Quyết định:**
+  1. **Chọn Phương án 2 (`users.auth_version`):** Tạo Flyway migration **`V4__add_user_auth_version.sql`** thêm cột `auth_version BIGINT NOT NULL DEFAULT 0` (`CHECK (auth_version >= 0)`) trên bảng `users` (tuyệt đối không sửa `V1`–`V3`).
+  2. `JwtService` gắn claim `auth_version` (`0L` mặc định cho user mới) vào mỗi Access Token `HS256`; chính sách tương thích nghiêm ngặt **từ chối** mọi JWT thiếu claim `auth_version`, âm, hoặc sai kiểu số nguyên (`401 INVALID_ACCESS_TOKEN`).
+  3. `AuthServiceImpl` tăng `auth_version` (`+1`) trong cùng transaction cập nhật `password_hash` và thu hồi toàn bộ `refresh_tokens` ở cả `resetPassword` lẫn `changePassword`. Mọi lần `register`/`login`/`refresh` tiếp theo đều đọc `auth_version` trực tiếp từ `User` hiện tại trong PostgreSQL để cấp Access Token mới.
+  4. `JwtAuthenticationFilter` vẫn truy vấn trạng thái sống & authorities từ PostgreSQL (`CooklyUserDetailsService.loadActiveUserById`, không bỏ qua `LOCKED`/`DISABLED` `403`) rồi đối chiếu `claims.authVersion() == principal.getAuthVersion()`, từ chối `401 INVALID_ACCESS_TOKEN` ngay ở request tiếp theo nếu lệch version.
+- **Lý do từ chối Phương án 1 (`token_valid_after`):** Claim `iat` trong chuẩn JWT (`NumericDate`) có độ chính xác theo **giây** (`truncatedTo(ChronoUnit.SECONDS)`), trong khi `TIMESTAMPTZ` của PostgreSQL có độ chính xác micro giây (`sub-second`). Nếu người dùng đổi mật khẩu tại `12:00:00.750Z` rồi đăng nhập lại ngay tại `12:00:00.850Z` trong cùng một giây đồng hồ, Access Token mới có `iat = 12:00:00.000Z < token_valid_after` sẽ bị từ chối nhầm (hoặc buộc phải nới lỏng so sánh gây kẽ hở 1 giây). Bộ đếm `auth_version` hoàn toàn xác định (deterministic), không phụ thuộc sai số đồng hồ hay làm tròn giây.
+- **Hệ quả:** Không cần thêm bảng blacklist token trong DB; mọi Access Token cũ phát hành trước khi đổi/đặt lại mật khẩu bị vô hiệu hóa tức thì ngay ở request kế tiếp mà Access Token mới sau khi đăng nhập lại có hiệu lực ngay lập tức.

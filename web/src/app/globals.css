@@ -1,0 +1,38 @@
+@import "tailwindcss";
+
+:root {
+  --color-bg-canvas: #F5EFE4;
+  --color-surface: #FFFFFF;
+  --color-primary: #87977A;
+  --color-secondary: #D9825B;
+  --color-secondary-hover: #C56F49;
+  --color-accent: #F0D58B;
+  --color-text-primary: #302D27;
+  --color-text-secondary: #817A70;
+  --color-border-subtle: #E5DDD0;
+  --color-sage-tint: #EEF2EB;
+  --color-butter-tint: #FBF4DC;
+}
+
+@theme inline {
+  --color-canvas: var(--color-bg-canvas);
+  --color-surface: var(--color-surface);
+  --color-primary: var(--color-primary);
+  --color-secondary: var(--color-secondary);
+  --color-secondary-hover: var(--color-secondary-hover);
+  --color-accent: var(--color-accent);
+  --color-text-primary: var(--color-text-primary);
+  --color-text-secondary: var(--color-text-secondary);
+  --color-border-subtle: var(--color-border-subtle);
+  --color-sage-tint: var(--color-sage-tint);
+  --color-butter-tint: var(--color-butter-tint);
+  --font-sans: var(--font-sans-ui), "Segoe UI", system-ui, sans-serif;
+  --font-serif: var(--font-serif-editorial), Georgia, serif;
+  --shadow-soft: 0 4px 20px rgba(48, 45, 39, 0.05);
+}
+
+body {
+  background-color: var(--color-bg-canvas);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+}
