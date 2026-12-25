@@ -236,8 +236,11 @@ class SecurityFilterChainIntegrationTest {
                         .cookie(
                                 new Cookie(csrfTokenService.getSessionCookieName(), preSessionId),
                                 new Cookie(csrfTokenService.getCsrfCookieName(), preCsrfToken)
-                        ))
-                .andExpect(status().isOk());
+                        )
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"idToken\":\"probe-invalid-token\"}"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.errorCode").value("GOOGLE_OAUTH_NOT_CONFIGURED"));
 
         AuthSessionResult webSession = authService.register(
                 new RegisterRequest("public.refresh.probe@cookly.vn", null, "StrongPass!99", "Refresh Probe", DevicePlatform.WEB),
@@ -426,18 +429,11 @@ class SecurityFilterChainIntegrationTest {
     }
 
     /**
-     * Test-only REST probe controller verifying remaining unimplemented SecurityFilterChain routes
-     * (WP04-D & Admin endpoints) without duplicating real AuthController mappings.
+     * Test-only REST probe controller verifying remaining unimplemented Admin SecurityFilterChain routes
+     * without duplicating real AuthController mappings.
      */
     @RestController
     static class SecurityProbeController {
-
-        @PostMapping({
-                "/api/v1/auth/oauth/google"
-        })
-        public ResponseEntity<Map<String, String>> probePost() {
-            return ResponseEntity.ok(Map.of("status", "OK"));
-        }
 
         @GetMapping("/api/v1/admin/probe")
         @PreAuthorize("hasRole('ADMIN')")

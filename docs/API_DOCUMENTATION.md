@@ -1,6 +1,6 @@
 # API DOCUMENTATION – COOKLY
 
-> **Phạm vi & Trạng thái hiện tại (Batch 02 – WP04-C2):** Tài liệu này quy định thiết kế REST API dùng chung cho Website (Next.js) và Mobile App (Expo). Backend đã triển khai OpenAPI `bearerAuth` (`/swagger-ui.html`, `/v3/api-docs`), `GET /api/v1/health`, `GET /api/v1/auth/csrf`, cụm Core Authentication API (`POST /register`, `/login`, `/refresh`, `/logout`, `/logout-all`, `GET /me`), Email Verification (`POST /email/verify`, `/email/resend`), và Password Management (`POST /password/forgot`, `/password/reset`, `/password/change` kèm `V4` `auth_version` vô hiệu hóa Access Token cũ). Google OAuth (`WP04-D`) và Business Controllers (`WP05+`) sẽ triển khai ở các bước tiếp theo.
+> **Phạm vi & Trạng thái hiện tại (Batch 02 – WP04-E1):** Tài liệu này quy định thiết kế REST API dùng chung cho Website (Next.js) và Mobile App (Expo). Backend đã triển khai OpenAPI `bearerAuth` (`/swagger-ui.html`, `/v3/api-docs`), `GET /api/v1/health`, `GET /api/v1/auth/csrf`, cụm Core Authentication API (`POST /register`, `/login`, `/refresh`, `/logout`, `/logout-all`, `GET /me`), Email Verification (`POST /email/verify`, `/email/resend`), Password Management (`POST /password/forgot`, `/password/reset`, `/password/change` kèm `V4` `auth_version` vô hiệu hóa Access Token cũ), Google OAuth (`POST /oauth/google` với xác minh `GoogleIdTokenVerifier` & Safe Account Linking), và **First Admin Bootstrap (`WP04-E1` — cơ chế startup `AdminBootstrapRunner` môi trường không mở HTTP endpoint công khai)**. Brute-Force Guard (`WP04-E2`) và Business Controllers (`WP05+`) sẽ triển khai ở các bước tiếp theo.
 
 ---
 
@@ -59,7 +59,7 @@
   ]
 }
 ```
-*(Các `errorCode` chuẩn bổ sung tại `GlobalExceptionHandler` & Spring Security / Auth handlers: `BAD_REQUEST`, `INVALID_REQUEST_BODY`, `VALIDATION_ERROR`, `WEAK_PASSWORD`, `PASSWORD_CONFIRMATION_MISMATCH`, `INVALID_CURRENT_PASSWORD`, `PASSWORD_SAME_AS_OLD`, `LOCAL_PASSWORD_NOT_SET`, `UNAUTHORIZED`, `INVALID_ACCESS_TOKEN`, `INVALID_CREDENTIALS`, `INVALID_OR_EXPIRED_TOKEN`, `REFRESH_TOKEN_INVALID`, `REFRESH_TOKEN_EXPIRED`, `REFRESH_TOKEN_REUSED`, `REFRESH_CONCURRENT_CONFLICT`, `EMAIL_ALREADY_EXISTS`, `USERNAME_ALREADY_EXISTS`, `ACCOUNT_LOCKED`, `ACCOUNT_DISABLED`, `ORIGIN_NOT_ALLOWED`, `CSRF_TOKEN_INVALID`, `FORBIDDEN`, `RESOURCE_NOT_FOUND`, `DUPLICATE_RESOURCE`, `DATA_INTEGRITY_VIOLATION`, `METHOD_NOT_ALLOWED`, `INTERNAL_SERVER_ERROR`).*
+*(Các `errorCode` chuẩn bổ sung tại `GlobalExceptionHandler` & Spring Security / Auth handlers: `BAD_REQUEST`, `INVALID_REQUEST_BODY`, `VALIDATION_ERROR`, `WEAK_PASSWORD`, `PASSWORD_CONFIRMATION_MISMATCH`, `INVALID_CURRENT_PASSWORD`, `PASSWORD_SAME_AS_OLD`, `LOCAL_PASSWORD_NOT_SET`, `UNAUTHORIZED`, `INVALID_ACCESS_TOKEN`, `INVALID_CREDENTIALS`, `INVALID_OR_EXPIRED_TOKEN`, `INVALID_GOOGLE_TOKEN`, `ACCOUNT_UNAVAILABLE`, `REFRESH_TOKEN_INVALID`, `REFRESH_TOKEN_EXPIRED`, `REFRESH_TOKEN_REUSED`, `REFRESH_CONCURRENT_CONFLICT`, `EMAIL_ALREADY_EXISTS`, `USERNAME_ALREADY_EXISTS`, `ACCOUNT_LINK_REQUIRES_VERIFICATION`, `GOOGLE_ACCOUNT_MISMATCH`, `ACCOUNT_LOCKED`, `ACCOUNT_DISABLED`, `ORIGIN_NOT_ALLOWED`, `CSRF_TOKEN_INVALID`, `FORBIDDEN`, `RESOURCE_NOT_FOUND`, `DUPLICATE_RESOURCE`, `DATA_INTEGRITY_VIOLATION`, `METHOD_NOT_ALLOWED`, `GOOGLE_OAUTH_NOT_CONFIGURED`, `GOOGLE_AUTH_UNAVAILABLE`, `INTERNAL_SERVER_ERROR`).*
 
 > **Quy chuẩn User DTO (WP03):** Các payload trả về thông tin người dùng (`UserResponse` cho chủ tài khoản/quản trị và `UserSummaryResponse` cho hiển thị công khai) tuyệt đối không chứa `passwordHash` hay `deletedAt`. `UserSummaryResponse` ẩn thêm `email` và `status` nội bộ.
 
@@ -108,7 +108,7 @@
 | `POST` | `/api/v1/auth/password/forgot` | `GUEST` | N/A | Yêu cầu gửi email đặt lại mật khẩu (trả `200 OK` trung tính chống user enumeration; token `PASSWORD_RESET` TTL `900s`, cooldown `60s`) |
 | `POST` | `/api/v1/auth/password/reset` | `GUEST` | N/A | Đặt lại mật khẩu mới bằng token `PASSWORD_RESET` một lần (`PESSIMISTIC_WRITE`), tăng `auth_version` (vô hiệu hóa Access Token cũ) và thu hồi toàn bộ Refresh Token (`PASSWORD_RESET`) |
 | `POST` | `/api/v1/auth/password/change` | `USER/ADMIN` | Bearer JWT *(+ Web CSRF nếu mang cookie)* | Đổi mật khẩu khi đang đăng nhập (`currentPassword`, `newPassword`, `confirmPassword`), tăng `auth_version`, thu hồi toàn bộ Refresh Token (`PASSWORD_CHANGED`) và xóa Web cookies (`Max-Age=0`) |
-| `POST` | `/api/v1/auth/oauth/google` | `GUEST` | Web: HttpOnly Cookie / Mobile: Body | Xác thực Google ID Token ở Backend, liên kết an toàn qua `user_auth_identities` và cấp phát token Cookly |
+| `POST` | `/api/v1/auth/oauth/google` | `GUEST` | Web: HttpOnly Cookie (`PRE_AUTH`->`AUTH_SESSION` CSRF) / Mobile: Body | Xác thực Google ID Token (`RS256`, `iss`, `aud` từ `GOOGLE_CLIENT_IDS`, `exp`/`iat`, `sub`, `email_verified=true`) ở Backend, liên kết an toàn qua `user_auth_identities` (chặn Pre-Account Hijacking `409 ACCOUNT_LINK_REQUIRES_VERIFICATION`), phục hồi concurrency và cấp phát token Cookly |
 
 #### Khác biệt truyền/nhận Refresh Token giữa Web và Mobile
 - **Web (`X-Client-Platform: WEB`, mặc định cho trình duyệt):**

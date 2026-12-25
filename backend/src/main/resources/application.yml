@@ -93,7 +93,20 @@ app:
         secure: ${AUTH_COOKIE_SECURE:true}
         same-site: ${AUTH_CSRF_COOKIE_SAME_SITE:${AUTH_COOKIE_SAME_SITE:Lax}}
         max-age-seconds: ${AUTH_CSRF_COOKIE_MAX_AGE_SECONDS:7200}
+    bootstrap-admin:
+      enabled: ${APP_BOOTSTRAP_ADMIN_ENABLED:false}
+      email: ${APP_BOOTSTRAP_ADMIN_EMAIL:}
+      password: ${APP_BOOTSTRAP_ADMIN_PASSWORD:}
+      full-name: ${APP_BOOTSTRAP_ADMIN_FULL_NAME:}
+      username: ${APP_BOOTSTRAP_ADMIN_USERNAME:}
+      secret: ${APP_BOOTSTRAP_ADMIN_SECRET:}
+      expected-secret: ${APP_BOOTSTRAP_ADMIN_EXPECTED_SECRET:}
   mail:
     enabled: ${APP_MAIL_ENABLED:false}
     from: ${MAIL_FROM:no-reply@cookly.vn}
     frontend-url: ${APP_FRONTEND_URL:http://localhost:3000}
+  oauth:
+    google:
+      enabled: ${APP_OAUTH_GOOGLE_ENABLED:false}
+      client-ids: ${GOOGLE_CLIENT_IDS:}
+      clock-skew-seconds: ${GOOGLE_OAUTH_CLOCK_SKEW_SECONDS:30}

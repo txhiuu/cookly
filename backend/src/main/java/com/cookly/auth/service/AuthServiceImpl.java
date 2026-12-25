@@ -3,6 +3,7 @@ package com.cookly.auth.service;
 import com.cookly.auth.dto.ChangePasswordRequest;
 import com.cookly.auth.dto.EmailVerificationResponse;
 import com.cookly.auth.dto.ForgotPasswordRequest;
+import com.cookly.auth.dto.GoogleLoginRequest;
 import com.cookly.auth.dto.LoginRequest;
 import com.cookly.auth.dto.RegisterRequest;
 import com.cookly.auth.dto.ResendVerificationRequest;
@@ -35,9 +36,11 @@ import com.cookly.user.mapper.UserMapper;
 import com.cookly.user.repository.RoleRepository;
 import com.cookly.user.repository.UserRepository;
 import com.cookly.user.service.UserService;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -59,6 +62,9 @@ public class AuthServiceImpl implements AuthService {
     private final JwtProperties jwtProperties;
     private final RefreshTokenService refreshTokenService;
     private final VerificationTokenService verificationTokenService;
+    private final GoogleTokenVerifierService googleTokenVerifierService;
+    private final GoogleOAuthAccountService googleOAuthAccountService;
+    private final TransactionOperations transactionOperations;
     private final Clock clock;
     private final String dummyBcryptHash;
 
@@ -73,6 +79,9 @@ public class AuthServiceImpl implements AuthService {
             JwtProperties jwtProperties,
             RefreshTokenService refreshTokenService,
             VerificationTokenService verificationTokenService,
+            GoogleTokenVerifierService googleTokenVerifierService,
+            GoogleOAuthAccountService googleOAuthAccountService,
+            TransactionOperations transactionOperations,
             Clock clock
     ) {
         this.userRepository = userRepository;
@@ -85,6 +94,9 @@ public class AuthServiceImpl implements AuthService {
         this.jwtProperties = jwtProperties;
         this.refreshTokenService = refreshTokenService;
         this.verificationTokenService = verificationTokenService;
+        this.googleTokenVerifierService = googleTokenVerifierService;
+        this.googleOAuthAccountService = googleOAuthAccountService;
+        this.transactionOperations = transactionOperations;
         this.clock = clock;
         // Pre-computed dummy BCrypt hash mitigates timing-based email enumeration on unknown logins.
         this.dummyBcryptHash = passwordEncoder.encode("cookly-constant-time-login-guard");
@@ -137,24 +149,7 @@ public class AuthServiceImpl implements AuthService {
         );
         userAuthIdentityRepository.save(localIdentity);
 
-        IssuedRefreshToken refresh = refreshTokenService.issueInitialToken(savedUser, devicePlatform, metadata);
-        Set<RoleName> roles = extractRoleNames(savedUser);
-        String accessToken = jwtService.generateAccessToken(savedUser.getId(), roles, savedUser.getAuthVersion());
-        UserResponse userResponse = userMapper.toResponse(savedUser, roles);
-
-        // Dispatch initial verification email if SMTP is enabled; never marks email_verified=true prematurely.
-        verificationTokenService.dispatchEmailVerificationIfReady(savedUser, false);
-
-        return new AuthSessionResult(
-                accessToken,
-                jwtProperties.getAccessExpirationSeconds(),
-                refresh.rawRefreshToken(),
-                refresh.expiresInSeconds(),
-                refresh.tokenFamilyId(),
-                devicePlatform,
-                userResponse,
-                !savedUser.isEmailVerified()
-        );
+        return buildSessionResult(savedUser, devicePlatform, metadata, true);
     }
 
     @Override
@@ -193,13 +188,59 @@ public class AuthServiceImpl implements AuthService {
 
         upsertLocalIdentity(savedUser, now);
 
-        IssuedRefreshToken refresh = refreshTokenService.issueInitialToken(savedUser, devicePlatform, metadata);
-        Set<RoleName> roles = extractRoleNames(savedUser);
-        String accessToken = jwtService.generateAccessToken(savedUser.getId(), roles, savedUser.getAuthVersion());
-        UserResponse userResponse = userMapper.toResponse(savedUser, roles);
+        return buildSessionResult(savedUser, devicePlatform, metadata, true);
+    }
 
-        // Dispatch initial verification email if SMTP is enabled; never marks email_verified=true prematurely.
-        verificationTokenService.dispatchEmailVerificationIfReady(savedUser, false);
+    @Override
+    public AuthSessionResult loginWithGoogle(
+            GoogleLoginRequest request,
+            DevicePlatform devicePlatform,
+            ClientRequestMetadata metadata
+    ) {
+        Objects.requireNonNull(request, "request must not be null");
+        Objects.requireNonNull(devicePlatform, "devicePlatform must not be null");
+
+        // Verify cryptographic signature and OIDC claims before opening any database transaction.
+        VerifiedGoogleUser verified = googleTokenVerifierService.verify(request.idToken());
+        UUID userId = resolveGoogleUserIdWithRaceRetry(verified);
+
+        return transactionOperations.execute(status -> {
+            User liveUser = userRepository.findWithRolesByIdAndDeletedAtIsNull(userId)
+                    .orElseThrow(() -> new UnauthorizedException("ACCOUNT_UNAVAILABLE", "User account is no longer active"));
+            if (liveUser.getStatus() == UserStatus.LOCKED) {
+                throw new ForbiddenException("ACCOUNT_LOCKED", "User account is locked");
+            }
+            if (liveUser.getStatus() == UserStatus.DISABLED) {
+                throw new ForbiddenException("ACCOUNT_DISABLED", "User account is disabled");
+            }
+            return buildSessionResult(liveUser, devicePlatform, metadata, false);
+        });
+    }
+
+    private UUID resolveGoogleUserIdWithRaceRetry(VerifiedGoogleUser verified) {
+        try {
+            return googleOAuthAccountService.resolveOrLinkGoogleUser(verified);
+        } catch (DataIntegrityViolationException ex) {
+            // Concurrent first-time Google login or email link committed in parallel; reload committed identity safely.
+            return googleOAuthAccountService.resolveOrLinkGoogleUser(verified);
+        }
+    }
+
+    private AuthSessionResult buildSessionResult(
+            User user,
+            DevicePlatform devicePlatform,
+            ClientRequestMetadata metadata,
+            boolean dispatchVerificationIfUnverified
+    ) {
+        IssuedRefreshToken refresh = refreshTokenService.issueInitialToken(user, devicePlatform, metadata);
+        Set<RoleName> roles = extractRoleNames(user);
+        String accessToken = jwtService.generateAccessToken(user.getId(), roles, user.getAuthVersion());
+        UserResponse userResponse = userMapper.toResponse(user, roles);
+
+        if (dispatchVerificationIfUnverified && !user.isEmailVerified()) {
+            // Never marks email_verified=true prematurely when SMTP is disabled or delivery fails.
+            verificationTokenService.dispatchEmailVerificationIfReady(user, false);
+        }
 
         return new AuthSessionResult(
                 accessToken,
@@ -209,7 +250,7 @@ public class AuthServiceImpl implements AuthService {
                 refresh.tokenFamilyId(),
                 devicePlatform,
                 userResponse,
-                !savedUser.isEmailVerified()
+                !user.isEmailVerified()
         );
     }
 

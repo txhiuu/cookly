@@ -2,6 +2,7 @@ package com.cookly.auth.service;
 
 import com.cookly.auth.dto.ChangePasswordRequest;
 import com.cookly.auth.dto.ForgotPasswordRequest;
+import com.cookly.auth.dto.GoogleLoginRequest;
 import com.cookly.auth.dto.LoginRequest;
 import com.cookly.auth.dto.RegisterRequest;
 import com.cookly.auth.dto.ResendVerificationRequest;
@@ -31,9 +32,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -73,6 +76,12 @@ class AuthServiceUnitTest {
     @Mock
     private VerificationTokenService verificationTokenService;
 
+    @Mock
+    private GoogleTokenVerifierService googleTokenVerifierService;
+
+    @Mock
+    private GoogleOAuthAccountService googleOAuthAccountService;
+
     private PasswordEncoder passwordEncoder;
     private JwtProperties jwtProperties;
     private JwtService jwtService;
@@ -98,6 +107,9 @@ class AuthServiceUnitTest {
                 jwtProperties,
                 refreshTokenService,
                 verificationTokenService,
+                googleTokenVerifierService,
+                googleOAuthAccountService,
+                TransactionOperations.withoutTransaction(),
                 fixedClock
         );
 
@@ -316,5 +328,40 @@ class AuthServiceUnitTest {
         assertThat(passwordEncoder.matches("NewStrong!99", localUser.getPasswordHash())).isTrue();
         verify(refreshTokenService).revokeAllUserTokens(userId, RefreshToken.REASON_PASSWORD_CHANGED);
         verify(verificationTokenService).invalidateUnusedPasswordResetTokens(userId);
+    }
+
+    @Test
+    void shouldRecoverFromConcurrentRaceOnGoogleLoginAndIssueVersionedSessionWithoutVerificationEmail() {
+        UUID userId = UUID.randomUUID();
+        Role userRole = new Role(RoleName.USER, "Standard user");
+        User googleUser = new User("google.race@cookly.vn", null, null, "Google Race");
+        ReflectionTestUtils.setField(googleUser, "id", userId);
+        googleUser.markEmailVerified(fixedClock.instant());
+        googleUser.assignRole(userRole);
+
+        VerifiedGoogleUser verified = new VerifiedGoogleUser(
+                "google-sub-race-1", "google.race@cookly.vn", true, "Google Race", "https://example.com/a.png"
+        );
+        when(googleTokenVerifierService.verify("google-id-token")).thenReturn(verified);
+        when(googleOAuthAccountService.resolveOrLinkGoogleUser(verified))
+                .thenThrow(new DataIntegrityViolationException("Simulated concurrent duplicate insert"))
+                .thenReturn(userId);
+        when(userRepository.findWithRolesByIdAndDeletedAtIsNull(userId)).thenReturn(Optional.of(googleUser));
+        when(refreshTokenService.issueInitialToken(eq(googleUser), eq(DevicePlatform.ANDROID), any()))
+                .thenReturn(new RefreshTokenService.IssuedRefreshToken("rt-google", UUID.randomUUID(), 604800L));
+
+        AuthSessionResult result = authService.loginWithGoogle(
+                new GoogleLoginRequest("google-id-token", DevicePlatform.ANDROID),
+                DevicePlatform.ANDROID,
+                new ClientRequestMetadata("Expo", "127.0.0.1")
+        );
+
+        assertThat(result.user().id()).isEqualTo(userId);
+        assertThat(result.emailVerificationRequired()).isFalse();
+        assertThat(result.devicePlatform()).isEqualTo(DevicePlatform.ANDROID);
+        assertThat(result.rawRefreshToken()).isEqualTo("rt-google");
+        assertThat(jwtService.extractAuthVersion(result.accessToken())).isEqualTo(googleUser.getAuthVersion());
+        verify(googleOAuthAccountService, org.mockito.Mockito.times(2)).resolveOrLinkGoogleUser(verified);
+        verify(verificationTokenService, never()).dispatchEmailVerificationIfReady(any(), org.mockito.ArgumentMatchers.anyBoolean());
     }
 }

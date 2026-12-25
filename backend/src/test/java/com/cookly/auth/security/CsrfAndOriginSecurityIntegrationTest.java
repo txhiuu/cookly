@@ -338,8 +338,11 @@ class CsrfAndOriginSecurityIntegrationTest {
         mockMvc.perform(post("/api/v1/auth/oauth/google")
                         .header(HttpHeaders.ORIGIN, "https://cookly.vn")
                         .header("X-CSRF-TOKEN", preBundle.token())
-                        .cookie(preBundle.sessionCookie(), preBundle.csrfCookie()))
-                .andExpect(status().isOk());
+                        .cookie(preBundle.sessionCookie(), preBundle.csrfCookie())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"idToken\":\"probe-invalid-token\"}"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.errorCode").value("GOOGLE_OAUTH_NOT_CONFIGURED"));
 
         // 12. Malicious sibling subdomain & disallowed origins rejected with 403 ORIGIN_NOT_ALLOWED
         for (String badOrigin : List.of(
@@ -352,7 +355,9 @@ class CsrfAndOriginSecurityIntegrationTest {
             mockMvc.perform(post("/api/v1/auth/oauth/google")
                             .header(HttpHeaders.ORIGIN, badOrigin)
                             .header("X-CSRF-TOKEN", preBundle.token())
-                            .cookie(preBundle.sessionCookie(), preBundle.csrfCookie()))
+                            .cookie(preBundle.sessionCookie(), preBundle.csrfCookie())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"idToken\":\"probe-invalid-token\"}"))
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.errorCode").value("ORIGIN_NOT_ALLOWED"));
         }
@@ -546,8 +551,11 @@ class CsrfAndOriginSecurityIntegrationTest {
                 .get("data").get("refreshToken").asString();
 
         mockMvc.perform(post("/api/v1/auth/oauth/google")
-                        .header(CookieCsrfValidationFilter.HEADER_CLIENT_PLATFORM, "IOS"))
-                .andExpect(status().isOk());
+                        .header(CookieCsrfValidationFilter.HEADER_CLIENT_PLATFORM, "IOS")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"idToken\":\"probe-invalid-token\"}"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.errorCode").value("GOOGLE_OAUTH_NOT_CONFIGURED"));
 
         mockMvc.perform(post("/api/v1/auth/logout")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
@@ -622,7 +630,7 @@ class CsrfAndOriginSecurityIntegrationTest {
         MockMvc devMvc = MockMvcBuilders
                 .standaloneSetup(
                         new CsrfController(devTokenService, errorResponseWriter),
-                        new SecurityFilterChainIntegrationTest.SecurityProbeController()
+                        new DevPreAuthProbeController()
                 )
                 .addFilters(devFilter)
                 .build();
@@ -720,6 +728,15 @@ class CsrfAndOriginSecurityIntegrationTest {
 
         @PostMapping("/api/v1/recipes/probe")
         public ResponseEntity<Map<String, String>> recipeProbe() {
+            return ResponseEntity.ok(Map.of("status", "OK"));
+        }
+    }
+
+    @RestController
+    private static class DevPreAuthProbeController {
+
+        @PostMapping("/api/v1/auth/oauth/google")
+        public ResponseEntity<Map<String, String>> googlePreAuthProbe() {
             return ResponseEntity.ok(Map.of("status", "OK"));
         }
     }

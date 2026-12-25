@@ -4,6 +4,7 @@ import com.cookly.auth.dto.AuthResponse;
 import com.cookly.auth.dto.ChangePasswordRequest;
 import com.cookly.auth.dto.EmailVerificationResponse;
 import com.cookly.auth.dto.ForgotPasswordRequest;
+import com.cookly.auth.dto.GoogleLoginRequest;
 import com.cookly.auth.dto.LoginRequest;
 import com.cookly.auth.dto.LogoutAllResponse;
 import com.cookly.auth.dto.LogoutRequest;
@@ -23,12 +24,16 @@ import com.cookly.auth.service.AuthService;
 import com.cookly.auth.service.AuthSessionResult;
 import com.cookly.auth.service.ClientRequestMetadata;
 import com.cookly.common.dto.ApiResponse;
+import com.cookly.common.dto.ErrorResponse;
 import com.cookly.common.exception.BadRequestException;
 import com.cookly.common.exception.ForbiddenException;
 import com.cookly.common.exception.UnauthorizedException;
 import com.cookly.config.OpenApiConfig;
 import com.cookly.user.dto.UserResponse;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -100,6 +105,58 @@ public class AuthController {
         DevicePlatform platform = resolvePlatformGuardingCookieTransport(request.devicePlatform(), httpRequest, refreshCookie);
         AuthSessionResult result = authService.login(request, platform, extractMetadata(httpRequest));
         return buildSessionHttpResponse(HttpStatus.OK, "Logged in successfully", result, true);
+    }
+
+    @PostMapping("/oauth/google")
+    @Operation(
+            summary = "Authenticate or link account with Google ID Token",
+            description = """
+                    Public (GUEST) endpoint shared across Web, iOS, and Android. Verifies Google ID Token signature,
+                    issuer, GOOGLE_CLIENT_IDS audience allowlist, expiration/issued-at timestamps, subject, and
+                    email_verified=true on the Backend before resolving or safely linking user_auth_identities(GOOGLE)
+                    without auto-linking unverified LOCAL accounts (Pre-Account Hijacking protection).
+                    """
+    )
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "200",
+                    description = "Authenticated with Google successfully; issues Access Token and Web HttpOnly cookie or Mobile Refresh Token"
+            ),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "400",
+                    description = "Invalid request payload or conflicting Web cookie vs Mobile platform",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))
+            ),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "401",
+                    description = "Invalid, expired, unverified Google ID token, or soft-deleted account (INVALID_GOOGLE_TOKEN / ACCOUNT_UNAVAILABLE)",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))
+            ),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "403",
+                    description = "Locked/disabled account or invalid Web Origin / CSRF token (ACCOUNT_LOCKED / ACCOUNT_DISABLED / CSRF_TOKEN_INVALID / ORIGIN_NOT_ALLOWED)",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))
+            ),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "409",
+                    description = "Unverified existing local account cannot be auto-linked or conflicting Google subject (ACCOUNT_LINK_REQUIRES_VERIFICATION / GOOGLE_ACCOUNT_MISMATCH)",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))
+            ),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "503",
+                    description = "Google OAuth is disabled/unconfigured or Google certificates could not be fetched (GOOGLE_OAUTH_NOT_CONFIGURED / GOOGLE_AUTH_UNAVAILABLE)",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))
+            )
+    })
+    @SecurityRequirements
+    public ResponseEntity<ApiResponse<AuthResponse>> googleLogin(
+            @Valid @RequestBody GoogleLoginRequest request,
+            HttpServletRequest httpRequest
+    ) {
+        CookieLookup refreshCookie = lookupRefreshCookie(httpRequest);
+        DevicePlatform platform = resolvePlatformGuardingCookieTransport(request.devicePlatform(), httpRequest, refreshCookie);
+        AuthSessionResult result = authService.loginWithGoogle(request, platform, extractMetadata(httpRequest));
+        return buildSessionHttpResponse(HttpStatus.OK, "Logged in with Google successfully", result, true);
     }
 
     @PostMapping("/refresh")

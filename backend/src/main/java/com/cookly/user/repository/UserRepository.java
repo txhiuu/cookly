@@ -20,6 +20,9 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @EntityGraph(attributePaths = {"userRoles", "userRoles.role"})
     Optional<User> findWithRolesByEmailIgnoreCaseAndDeletedAtIsNull(String email);
 
+    @EntityGraph(attributePaths = {"userRoles", "userRoles.role"})
+    Optional<User> findWithRolesByEmailIgnoreCase(String email);
+
     Optional<User> findByUsernameIgnoreCaseAndDeletedAtIsNull(String username);
 
     boolean existsByEmailIgnoreCase(String email);

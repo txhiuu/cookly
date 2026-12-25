@@ -31,5 +31,13 @@ public interface UserRoleRepository extends JpaRepository<UserRole, UserRoleId> 
             """)
     Set<RoleName> findRoleNamesByUserId(@Param("userId") UUID userId);
 
+    @Query("""
+            SELECT COUNT(DISTINCT ur.user.id)
+            FROM UserRole ur
+            WHERE ur.role.name = :roleName
+              AND ur.user.deletedAt IS NULL
+            """)
+    long countNonDeletedUsersByRoleName(@Param("roleName") RoleName roleName);
+
     boolean existsByIdUserIdAndRoleName(UUID userId, RoleName roleName);
 }

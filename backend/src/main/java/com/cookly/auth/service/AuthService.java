@@ -3,6 +3,7 @@ package com.cookly.auth.service;
 import com.cookly.auth.dto.ChangePasswordRequest;
 import com.cookly.auth.dto.EmailVerificationResponse;
 import com.cookly.auth.dto.ForgotPasswordRequest;
+import com.cookly.auth.dto.GoogleLoginRequest;
 import com.cookly.auth.dto.LoginRequest;
 import com.cookly.auth.dto.RegisterRequest;
 import com.cookly.auth.dto.ResendVerificationRequest;
@@ -26,6 +27,12 @@ public interface AuthService {
 
     AuthSessionResult login(
             LoginRequest request,
+            DevicePlatform devicePlatform,
+            ClientRequestMetadata metadata
+    );
+
+    AuthSessionResult loginWithGoogle(
+            GoogleLoginRequest request,
             DevicePlatform devicePlatform,
             ClientRequestMetadata metadata
     );

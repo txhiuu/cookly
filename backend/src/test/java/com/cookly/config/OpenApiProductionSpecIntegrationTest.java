@@ -63,7 +63,7 @@ class OpenApiProductionSpecIntegrationTest {
         assertThat(bearerAuth.path("scheme").asString()).isEqualTo("bearer");
         assertThat(bearerAuth.path("bearerFormat").asString()).isEqualTo("JWT");
 
-        // Live paths contain ONLY real endpoints implemented through WP04-C2
+        // Live paths contain all endpoints implemented through WP04-D
         JsonNode paths = root.path("paths");
         assertThat(paths.has("/api/v1/health")).isTrue();
         assertThat(paths.has("/api/v1/auth/csrf")).isTrue();
@@ -78,7 +78,7 @@ class OpenApiProductionSpecIntegrationTest {
         assertThat(paths.has("/api/v1/auth/password/forgot")).isTrue();
         assertThat(paths.has("/api/v1/auth/password/reset")).isTrue();
         assertThat(paths.has("/api/v1/auth/password/change")).isTrue();
-        assertThat(paths.has("/api/v1/auth/oauth/google")).isFalse();
+        assertThat(paths.has("/api/v1/auth/oauth/google")).isTrue();
 
         // Public endpoints & public cookie/body auth endpoints must NOT require bearerAuth
         JsonNode healthGet = paths.path("/api/v1/health").path("get");
@@ -100,11 +100,23 @@ class OpenApiProductionSpecIntegrationTest {
             assertThat(op.path("security").isMissingNode() || op.path("security").isEmpty()).isTrue();
         }
 
-        for (String publicAuthPost : java.util.List.of("/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/refresh")) {
+        for (String publicAuthPost : java.util.List.of(
+                "/api/v1/auth/register",
+                "/api/v1/auth/login",
+                "/api/v1/auth/refresh",
+                "/api/v1/auth/oauth/google"
+        )) {
             JsonNode op = paths.path(publicAuthPost).path("post");
             assertThat(op.path("security").isMissingNode() || op.path("security").isEmpty()).isTrue();
             assertThat(op.path("description").asString("")).contains("X-CSRF-TOKEN");
         }
+
+        JsonNode googleOp = paths.path("/api/v1/auth/oauth/google").path("post");
+        assertThat(googleOp.path("description").asString("")).contains("Google ID Token");
+        assertThat(googleOp.path("responses").has("401")).isTrue();
+        assertThat(googleOp.path("responses").has("403")).isTrue();
+        assertThat(googleOp.path("responses").has("409")).isTrue();
+        assertThat(googleOp.path("responses").has("503")).isTrue();
 
         // Protected Bearer endpoints (/me, /logout, /logout-all, /password/change) MUST require bearerAuth
         assertThat(paths.path("/api/v1/auth/me").path("get").path("security").toString()).contains("bearerAuth");
