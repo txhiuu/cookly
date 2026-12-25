@@ -14,6 +14,7 @@ import com.cookly.auth.dto.ResendVerificationRequest;
 import com.cookly.auth.dto.ResetPasswordRequest;
 import com.cookly.auth.dto.VerifyEmailRequest;
 import com.cookly.auth.entity.DevicePlatform;
+import com.cookly.auth.security.ClientIpResolver;
 import com.cookly.auth.security.CookieCsrfValidationFilter;
 import com.cookly.auth.security.CooklyUserPrincipal;
 import com.cookly.auth.security.CsrfTokenService;
@@ -69,10 +70,16 @@ public class AuthController {
 
     private final AuthService authService;
     private final CsrfTokenService csrfTokenService;
+    private final ClientIpResolver clientIpResolver;
 
-    public AuthController(AuthService authService, CsrfTokenService csrfTokenService) {
+    public AuthController(
+            AuthService authService,
+            CsrfTokenService csrfTokenService,
+            ClientIpResolver clientIpResolver
+    ) {
         this.authService = authService;
         this.csrfTokenService = csrfTokenService;
+        this.clientIpResolver = clientIpResolver;
     }
 
     @PostMapping("/register")
@@ -461,10 +468,10 @@ public class AuthController {
         }
     }
 
-    private static ClientRequestMetadata extractMetadata(HttpServletRequest request) {
+    private ClientRequestMetadata extractMetadata(HttpServletRequest request) {
         return new ClientRequestMetadata(
                 request.getHeader(HttpHeaders.USER_AGENT),
-                request.getRemoteAddr()
+                clientIpResolver.resolveClientIp(request)
         );
     }
 }

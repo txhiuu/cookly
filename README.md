@@ -9,7 +9,7 @@
 ## 1. Trạng thái hiện tại
 
 - **Batch đã hoàn thành:** `BATCH 01 – Project Foundation & System Design` (`COMPLETED`)
-- **Batch hiện tại:** `BATCH 02 – Backend Foundation & Recipe Core` (`IN_PROGRESS` — Đã xong `WP01`–`WP03`, `WP04 Step 1`, **`WP04-A1`–`WP04-A3.3`, `WP04-B`, `WP04-C1`, `WP04-C2`, `WP04-D` (`COMPLETED`)**; **`WP04-E1`** (*First Admin Bootstrap*) đang `IN_PROGRESS` chờ nghiệm thu; `WP04-E2` (*Brute-Force Guard*) và `WP04-F+` ở trạng thái `NOT_STARTED`)
+- **Batch hiện tại:** `BATCH 02 – Backend Foundation & Recipe Core` (`IN_PROGRESS` — Đã xong `WP01`–`WP03`, `WP04 Step 1`, **`WP04-A1`–`WP04-A3.3`, `WP04-B`, `WP04-C1`, `WP04-C2`, `WP04-D`, `WP04-E1`, `WP04-E2.1` (`COMPLETED`)**; **`WP04-E2.2`, `WP04-E2.3`, `WP04-E2.4`** (*Brute-Force Guard*) và `WP04-F+` giữ trạng thái `NOT_STARTED`)
 - **Batch 03 – 09:** `NOT_STARTED`
 - Xem bảng theo dõi chi tiết tại [IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
 

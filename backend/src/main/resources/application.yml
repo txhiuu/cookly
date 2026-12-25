@@ -35,6 +35,8 @@ spring:
 
 server:
   port: ${SERVER_PORT:8080}
+  # Keep Servlet/Framework forward-header auto-rewriting disabled so ClientIpResolver enforces strict CIDR trust boundaries.
+  forward-headers-strategy: none
 
 management:
   endpoints:
@@ -101,6 +103,10 @@ app:
       username: ${APP_BOOTSTRAP_ADMIN_USERNAME:}
       secret: ${APP_BOOTSTRAP_ADMIN_SECRET:}
       expected-secret: ${APP_BOOTSTRAP_ADMIN_EXPECTED_SECRET:}
+    trusted-proxy:
+      cidrs: ${APP_TRUSTED_PROXY_CIDRS:}
+      max-header-length: ${APP_TRUSTED_PROXY_MAX_HEADER_LENGTH:1024}
+      max-hops: ${APP_TRUSTED_PROXY_MAX_HOPS:16}
   mail:
     enabled: ${APP_MAIL_ENABLED:false}
     from: ${MAIL_FROM:no-reply@cookly.vn}
