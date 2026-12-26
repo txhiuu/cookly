@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import axios from "axios";
+import { Button } from "@/components/ui/button";
 import { fetchBackendHealth, type ApiResponse, type HealthStatusPayload } from "@/lib/api-client";
 import { env } from "@/lib/env";
 
@@ -24,55 +25,59 @@ export function BackendHealthBadge() {
       : undefined;
 
   return (
-    <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-soft">
+    <div className="rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-soft">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-text-secondary">
+          <p className="typo-section text-text-muted">
             API &amp; Database Connectivity
           </p>
-          <p className="mt-1 text-sm text-text-secondary">
-            Endpoint: <code className="text-text-primary">{env.apiBaseUrl}/health</code>
+          <p className="mt-1 text-sm text-text-muted">
+            Endpoint:{" "}
+            <code className="break-all text-text-primary">
+              {env.apiBaseUrl}/health
+            </code>
           </p>
         </div>
 
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="sm"
           onClick={() => void refetch()}
-          disabled={isFetching}
-          className="rounded-xl bg-secondary px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-secondary-hover disabled:opacity-60"
+          isLoading={isFetching}
+          loadingLabel="Đang kiểm tra..."
         >
-          {isFetching ? "Đang kiểm tra..." : "Kiểm tra lại"}
-        </button>
+          Kiểm tra lại
+        </Button>
       </div>
 
       <div className="mt-4 flex flex-wrap gap-3 text-sm">
         {isLoading ? (
-          <span className="rounded-full bg-butter-tint px-3 py-1 text-text-primary">
+          <span className="rounded-full bg-butter-tint px-3 py-1 text-on-butter">
             Đang kết nối tới Backend...
           </span>
         ) : isFullyHealthy ? (
           <>
-            <span className="rounded-full bg-sage-tint px-3 py-1 font-medium text-primary">
+            <span className="rounded-full bg-sage-tint px-3 py-1 font-medium text-sage-ink">
               Backend: {data.data.status}
             </span>
-            <span className="rounded-full bg-sage-tint px-3 py-1 font-medium text-primary">
+            <span className="rounded-full bg-sage-tint px-3 py-1 font-medium text-sage-ink">
               PostgreSQL: {data.data.database}
             </span>
-            <span className="rounded-full bg-butter-tint px-3 py-1 text-text-primary">
+            <span className="rounded-full bg-butter-tint px-3 py-1 text-on-butter">
               Profile: {data.data.activeProfile}
             </span>
           </>
         ) : degradedPayload ? (
           <>
-            <span className="rounded-full bg-sage-tint px-3 py-1 font-medium text-primary">
+            <span className="rounded-full bg-sage-tint px-3 py-1 font-medium text-sage-ink">
               Backend: {degradedPayload.status}
             </span>
-            <span className="rounded-full bg-butter-tint px-3 py-1 font-medium text-text-primary">
+            <span className="rounded-full bg-butter-tint px-3 py-1 font-medium text-on-butter">
               PostgreSQL: {degradedPayload.database}
             </span>
           </>
         ) : (
-          <span className="rounded-full bg-butter-tint px-3 py-1 text-text-primary">
+          <span className="rounded-full bg-butter-tint px-3 py-1 text-on-butter">
             Chưa kết nối được Backend REST API (khởi chạy Backend tại cổng 8080 để kiểm chứng trực tiếp)
           </span>
         )}
