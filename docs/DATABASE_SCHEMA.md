@@ -1,8 +1,8 @@
 # DATABASE SCHEMA DESIGN – COOKLY
 
-> **Cập nhật:** Batch 02 – WP07-D (`V6__init_media_assets_schema.sql` — không tạo `V7`).  
-> **Phạm vi triển khai Flyway hiện tại (WP02 + WP04-C2 + WP04-E2.2..E2.4 + WP07-B..D):** Đã triển khai 6 migration `V1` (User & Auth), `V2` (Category, Ingredient & Tag), `V3` (Recipe Core), `V4` (bổ sung `users.auth_version` cho vô hiệu hóa Access Token tức thời), `V5` (bảng `rate_limit_buckets` Token Bucket cho Distributed Rate Limiting, alert suppression & scheduled batch cleanup), và **`V6` (bảng `media_assets` quản lý vòng đời & outbox ảnh Cloudinary phía backend)** *(đã tích hợp đầy đủ staging `WP07-C` và lifecycle binding / scheduler cleanup `WP07-D` trên `cookly_test`; giữ nguyên `V1`–`V6`, hoãn `V7` theo `ADR-031`; `cookly_db` vẫn giữ nguyên `V1`–`V3`)*.  
-> **Phạm vi chưa triển khai:** Các bảng Engagement (`favorites`, `reviews`, `comments`, `community_*`), Planner (`meal_plans`, `shopping_*`), `notifications`, `moderation_*`, `user_devices`, `import_*` sẽ được tạo migration tương ứng ở các Batch/WP tiếp theo.
+> **Cập nhật:** Batch 04 (`V1`–`V11` — đã triển khai và kiểm chứng đầy đủ trên `cookly_test` với Hibernate `ddl-auto=validate`).  
+> **Phạm vi triển khai Flyway hiện tại (Batch 02 + Batch 04):** Đã triển khai 11 migration `V1`–`V11`: `V1` (User & Auth), `V2` (Category, Ingredient & Tag), `V3` (Recipe Core), `V4` (`users.auth_version`), `V5` (`rate_limit_buckets`), `V6` (`media_assets`), **`V7` (Recipe `ARCHIVED`, `archived_at`, `version` và `moderation_logs`)**, **`V8` (`fk_moderation_logs_recipe ON DELETE RESTRICT` + trigger bất biến `trg_moderation_logs_immutable`)**, **`V9` & `V10` (`import_batches`, `import_batch_items`, `confirm_attempt_id`, `PREVIEW_FAILED`, `action`/`status` separation & partial unique index)**, và **`V11` (`users.admin_version` cho Admin User Management concurrency)**.  
+> **Phạm vi chưa triển khai:** Các bảng Engagement (`favorites`, `reviews`, `comments`, `community_*`), Planner (`meal_plans`, `shopping_*`), `notifications`, `moderation_reports` (Content Moderation Report của user ở Batch 05), và `user_devices` (Batch 08) sẽ được tạo migration tương ứng ở các Batch tiếp theo.
 
 ---
 
@@ -35,6 +35,8 @@ erDiagram
     users ||--o{ recipes : "authors"
     users ||--o{ recipes : "reviews"
     users ||--o{ media_assets : "uploads"
+    users ||--o{ moderation_logs : "moderates"
+    users ||--o{ import_batches : "imports"
 
     categories ||--o{ recipes : "classifies"
     recipes ||--o| recipe_nutrition : "has"
@@ -42,6 +44,9 @@ erDiagram
     ingredients ||--o{ recipe_ingredients : "standardizes"
     recipes ||--o{ cooking_steps : "has"
     recipes ||--o{ recipe_images : "has"
+    recipes ||--o{ moderation_logs : "audited_by"
+    import_batches ||--o{ import_batch_items : "contains"
+    recipes ||--o{ import_batch_items : "targeted_by"
     cooking_steps ||--o{ recipe_images : "illustrated_by"
     recipes ||--o{ recipe_tags : "tagged_with"
     tags ||--o{ recipe_tags : "labels"
@@ -69,7 +74,8 @@ Lưu thông tin tài khoản người dùng dùng chung cho Website và Mobile A
 | `email_verified` | `BOOLEAN` | `NOT NULL DEFAULT FALSE` |
 | `email_verified_at` | `TIMESTAMPTZ` | Nullable |
 | `last_login_at` | `TIMESTAMPTZ` | Nullable |
-| `auth_version` | `BIGINT` | `NOT NULL DEFAULT 0`, `CHECK (auth_version >= 0)` *(bổ sung ở `V4__add_user_auth_version.sql` — tăng đơn điệu khi reset/change password để vô hiệu hóa Access Token cũ tức thời)* |
+| `auth_version` | `BIGINT` | `NOT NULL DEFAULT 0`, `CHECK (auth_version >= 0)` *(bổ sung ở `V4__add_user_auth_version.sql` — tăng đơn điệu khi reset/change password hoặc khóa/đổi role tài khoản để vô hiệu hóa Access Token cũ tức thời)* |
+| `admin_version` | `BIGINT` | `NOT NULL DEFAULT 0`, `CHECK (admin_version >= 0)` *(bổ sung ở `V11__add_user_admin_version.sql` — tăng đơn điệu khi Admin thay đổi `status` hoặc `roles` để chống stale concurrent admin overwrite `409 USER_VERSION_CONFLICT`)* |
 | `deleted_at` | `TIMESTAMPTZ` | Nullable (soft delete) |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` |
@@ -226,12 +232,14 @@ Từ điển nguyên liệu chuẩn hóa và đơn vị đo hợp lệ (tách bi
 | `prep_time_minutes` | `INTEGER` | `NOT NULL`, `CHECK (prep_time_minutes >= 0)` |
 | `cook_time_minutes` | `INTEGER` | `NOT NULL`, `CHECK (cook_time_minutes >= 0)` |
 | `servings` | `INTEGER` | `NOT NULL`, `CHECK (servings > 0)` |
-| `status` | `VARCHAR(25)` | `NOT NULL DEFAULT 'DRAFT'`, `CHECK (status IN ('DRAFT', 'PENDING_REVIEW', 'PUBLISHED', 'REJECTED'))` |
+| `status` | `VARCHAR(25)` | `NOT NULL DEFAULT 'DRAFT'`, `CHECK (status IN ('DRAFT', 'PENDING_REVIEW', 'PUBLISHED', 'REJECTED', 'ARCHIVED'))` *(bổ sung `'ARCHIVED'` ở `V7`)* |
 | `source_type` | `VARCHAR(25)` | `NOT NULL DEFAULT 'MANUAL'`, `CHECK (source_type IN ('MANUAL', 'IMPORT', 'USER_SUBMISSION'))` |
 | `reviewed_by` | `UUID` | FK → `users(id) ON DELETE SET NULL`, nullable |
 | `reviewed_at` | `TIMESTAMPTZ` | Nullable |
 | `rejection_reason` | `TEXT` | Nullable |
 | `published_at` | `TIMESTAMPTZ` | Nullable |
+| `archived_at` | `TIMESTAMPTZ` | Nullable *(bổ sung ở `V7` — ghi thời điểm chuyển `PUBLISHED` → `ARCHIVED`)* |
+| `version` | `BIGINT` | `NOT NULL DEFAULT 0`, `CHECK (version >= 0)` *(bổ sung ở `V7` — `@Version` optimistic locking & đầu vào tính strong `ETag`)* |
 | `deleted_at` | `TIMESTAMPTZ` | Nullable (soft delete) |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` |
@@ -338,31 +346,91 @@ Từ điển nguyên liệu chuẩn hóa và đơn vị đo hợp lệ (tách bi
 
 ---
 
-## 4. Thiết kế dự kiến cho các Batch tiếp theo (Chưa triển khai migration ở WP02)
+### 3.5. Nhóm Admin Governance & Bulk Recipe Import (`V7` – `V11`)
 
-*(Toàn bộ các bảng dưới đây sử dụng khóa `UUID` đồng nhất với `users.id`, `recipes.id`, `ingredients.id` khi triển khai ở Batch 04, Batch 05 và Batch 08)*:
+#### Bảng `moderation_logs` (`V7__admin_moderation_and_recipe_archive.sql` & `V8__moderation_log_immutability.sql`)
+Bảng nhật ký kiểm duyệt & vòng đời công thức theo cơ chế **append-only bất biến ở tầng cơ sở dữ liệu**:
+| Cột | Kiểu dữ liệu | Ràng buộc & Mô tả |
+| :--- | :--- | :--- |
+| `id` | `UUID` | PK, `DEFAULT gen_random_uuid()` |
+| `recipe_id` | `UUID` | `NOT NULL`, FK → `recipes(id) ON DELETE RESTRICT` *(gia cố tại `V8` thay cho `ON DELETE CASCADE` để ngăn mất lịch sử kiểm duyệt)* |
+| `actor_id` | `UUID` | `NOT NULL`, FK → `users(id) ON DELETE RESTRICT` |
+| `action` | `VARCHAR(30)` | `NOT NULL`, `CHECK (action IN ('CREATE', 'SUBMIT_REVIEW', 'EDIT', 'PUBLISH', 'REJECT', 'ARCHIVE', 'UNARCHIVE', 'RESTORE', 'SOFT_DELETE', 'IMPORT_CREATE', 'IMPORT_UPDATE'))` |
+| `from_status` | `VARCHAR(25)` | Nullable, `CHECK` trạng thái hợp lệ (`DRAFT`, `PENDING_REVIEW`, `PUBLISHED`, `REJECTED`, `ARCHIVED`) |
+| `to_status` | `VARCHAR(25)` | `NOT NULL`, `CHECK` trạng thái hợp lệ (`DRAFT`, `PENDING_REVIEW`, `PUBLISHED`, `REJECTED`, `ARCHIVED`) |
+| `reason` | `TEXT` | Nullable (bắt buộc khi `REJECT`; tùy chọn giải trình ở các action khác) |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` |
 
-- **Batch 04 (Admin, Moderation & Import):** `moderation_reports`, `moderation_logs`, `import_batches`, `import_batch_items` (và bổ sung trạng thái `ARCHIVED` trên `recipes` nếu cần).
-- **Batch 05 (Web Advanced Features):** `favorites`, `reviews`, `comments`, `community_posts`, `community_post_likes`, `community_post_comments`, `meal_plans`, `shopping_lists`, `shopping_list_items`, `notifications` (cũng có thể bổ sung các cột thống kê `average_rating`, `review_count`, `favorite_count` trên `recipes` qua migration riêng).
+- **Bảo vệ bất biến ở PostgreSQL (`V8`):** Trigger `trg_moderation_logs_immutable` (`BEFORE UPDATE OR DELETE FOR EACH ROW`) gọi `prevent_moderation_log_mutation()` ném `SQLSTATE '55000'`, đảm bảo không tiến trình nào được sửa/xóa bản ghi lịch sử kiểm duyệt.
+
+#### Bảng `import_batches` (`V9__init_recipe_import_schema.sql` & `V10__remediate_recipe_import_r1.sql`)
+Quản lý phiên Preview & Confirm gói ZIP + Excel 4 sheet (`cookly_recipes_import.zip`):
+| Cột | Kiểu dữ liệu | Ràng buộc & Mô tả |
+| :--- | :--- | :--- |
+| `id` | `UUID` | PK, `DEFAULT gen_random_uuid()` |
+| `uploaded_by` | `UUID` | `NOT NULL`, FK → `users(id) ON DELETE RESTRICT` |
+| `confirmed_by` | `UUID` | Nullable, FK → `users(id) ON DELETE RESTRICT` |
+| `original_filename` | `VARCHAR(255)` | `NOT NULL`, non-blank |
+| `archive_sha256` | `VARCHAR(64)` | `NOT NULL`, regex `^[0-9a-f]{64}$` |
+| `archive_size_bytes` | `BIGINT` | `NOT NULL`, `> 0` |
+| `staging_archive_key` | `VARCHAR(255)` | Nullable (bắt buộc `NOT NULL` khi `status = 'PREVIEWED'`; xóa sau khi hoàn tất/hủy/hết hạn) |
+| `status` | `VARCHAR(25)` | `NOT NULL`, `CHECK (status IN ('PREVIEWED', 'PREVIEW_FAILED', 'CONFIRMING', 'COMPLETED', 'FAILED', 'CANCELLED', 'EXPIRED'))` *(mở rộng `PREVIEW_FAILED` tại `V10`)* |
+| `total_recipes`, `valid_count`, `warning_count`, `error_count` | `INTEGER` | `NOT NULL DEFAULT 0`, `>= 0` |
+| `can_confirm` | `BOOLEAN` | `NOT NULL DEFAULT FALSE`, `CHECK ((can_confirm = FALSE) OR (error_count = 0 AND total_recipes > 0))` và `CHECK ((can_confirm = FALSE) OR (status = 'PREVIEWED'))` |
+| `confirm_lease_expires_at` | `TIMESTAMPTZ` | Nullable; bắt buộc cùng `confirm_attempt_id` (`UUID` fencing token tại `V10`) khi `status = 'CONFIRMING'` |
+| `expires_at` | `TIMESTAMPTZ` | `NOT NULL` (TTL phiên Preview, mặc định 24h) |
+| `confirmed_at`, `completed_at`, `cancelled_at` | `TIMESTAMPTZ` | Nullable timestamps các pha Confirm / Cancel |
+| `errors_json`, `result_json` | `JSONB` | Nullable (lỗi toàn cục cấp archive/cấu trúc và snapshot kết quả idempotent khi replay Confirm) |
+| `failure_reason` | `VARCHAR(500)` | Nullable |
+| `version` | `BIGINT` | `NOT NULL DEFAULT 0`, `CHECK (version >= 0)` |
+| `created_at`, `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` |
+
+#### Bảng `import_batch_items` (`V9` & `V10`)
+Chi tiết từng dòng công thức trong `Recipes` sheet của một đợt import:
+| Cột | Kiểu dữ liệu | Ràng buộc & Mô tả |
+| :--- | :--- | :--- |
+| `id` | `UUID` | PK, `DEFAULT gen_random_uuid()` |
+| `batch_id` | `UUID` | `NOT NULL`, FK → `import_batches(id) ON DELETE CASCADE`, `UNIQUE (batch_id, row_number)` (`row_number >= 2`) |
+| `recipe_code` | `VARCHAR(64)` | Nullable, non-blank if non-null; Partial Unique Index `uq_import_batch_items_active_code` trên `(batch_id, recipe_code) WHERE action <> 'ERROR' AND recipe_code IS NOT NULL` (`V10`) |
+| `title` | `VARCHAR(200)` | Nullable |
+| `action` | `VARCHAR(20)` | `NOT NULL`, `CHECK (action IN ('CREATE', 'UPDATE', 'ERROR'))` (`V10`) |
+| `status` | `VARCHAR(20)` | `NOT NULL`, `CHECK (status IN ('VALID', 'INVALID', 'APPLIED', 'FAILED'))` (`V10`), ràng buộc nhất quán `(action, status)` `ck_import_batch_items_action_status_consistency` |
+| `target_recipe_id`, `target_recipe_version`, `target_status` | `UUID`, `BIGINT`, `VARCHAR(25)` | Thông tin recipe đích khi `UPDATE` hoặc status đích khi `CREATE` (`DRAFT` / `PENDING_REVIEW`) |
+| `normalized_payload_json`, `uploaded_media_json`, `errors_json`, `warnings_json` | `JSONB` | Payload đã chuẩn hóa cho Confirm, danh sách media đã upload để cleanup rollback, và chẩn đoán chi tiết từng cell |
+| `created_at`, `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` |
+
+---
+
+## 4. Thiết kế dự kiến cho các Batch tiếp theo (Chưa triển khai migration)
+
+*(Toàn bộ các bảng dưới đây sử dụng khóa `UUID` đồng nhất với `users.id`, `recipes.id`, `ingredients.id` khi triển khai ở Batch 05 và Batch 08)*:
+
+- **Batch 05 (Web Advanced Features & Content Moderation Reports):** `moderation_reports`, `favorites`, `reviews`, `comments`, `community_posts`, `community_post_likes`, `community_post_comments`, `meal_plans`, `shopping_lists`, `shopping_list_items`, `notifications` (cũng có thể bổ sung các cột thống kê `average_rating`, `review_count`, `favorite_count` trên `recipes` qua migration riêng).
 - **Batch 08 (Mobile Push Notifications):** `user_devices` (lưu `expo_push_token`).
 
 ---
 
-## 5. Chiến lược Index & Tìm kiếm (đã triển khai trong `V1` – `V6`)
+## 5. Chiến lược Index & Tìm kiếm (đã triển khai trong `V1` – `V11`)
 
-1. **Auth & Users:**
+1. **Auth & Users (`V1`, `V4`, `V11`):**
    - Case-insensitive unique index trên `users(LOWER(email))`.
    - Case-insensitive partial unique index trên `users(LOWER(username)) WHERE username IS NOT NULL`.
    - Indexes trên `refresh_tokens(user_id)`, `refresh_tokens(token_family_id)`, `refresh_tokens(expires_at)` và `auth_verification_tokens(user_id, token_type)`.
-2. **Categories & Ingredients:**
+2. **Categories & Ingredients (`V2`):**
    - Partial unique indexes (`WHERE deleted_at IS NULL`) cho `categories(LOWER(slug))`, `categories(LOWER(name))`, `categories(LOWER(code))`, `ingredients(LOWER(code))`, `ingredients(LOWER(normalized_name))`.
    - GIN trigram index (`pg_trgm`) trên `ingredients(LOWER(normalized_name) gin_trgm_ops)` hỗ trợ autocomplete và tìm kiếm nguyên liệu gần đúng.
-3. **Recipe Core & Discovery:**
+3. **Recipe Core, Moderation Logs & Discovery (`V3`, `V7`, `V8`):**
    - Partial unique index `recipes(LOWER(slug)) WHERE deleted_at IS NULL` + `UNIQUE(recipe_code)`.
    - Partial composite index `recipes(category_id, published_at DESC) WHERE status = 'PUBLISHED' AND deleted_at IS NULL`.
+   - Partial indexes quản trị vòng đời: `idx_recipes_deleted_at` (`WHERE deleted_at IS NOT NULL`) và `idx_recipes_archived_at` (`archived_at DESC WHERE status = 'ARCHIVED' AND deleted_at IS NULL`).
    - Indexes cho lọc và quản trị: `recipes(status, created_at DESC)`, `recipes(author_id, status)`, `recipes(difficulty, cook_time_minutes)`.
    - GIN trigram index (`pg_trgm`) trên `recipes(LOWER(title) gin_trgm_ops) WHERE deleted_at IS NULL`.
    - Index kép `recipe_ingredients(ingredient_id, recipe_id)` phục vụ Smart Ingredient Search.
+   - Index lịch sử kiểm duyệt: `idx_moderation_logs_recipe_created (recipe_id, created_at DESC, id DESC)`, `idx_moderation_logs_actor_created (actor_id, created_at DESC)`.
 4. **Media Assets (`V6`):**
    - Partial indexes dọn dẹp & retry outbox: `idx_media_assets_upload_pending_lease (status, upload_lease_expires_at) WHERE status = 'UPLOAD_PENDING'`, `idx_media_assets_staged_expires (status, staged_expires_at) WHERE status = 'STAGED'`, `idx_media_assets_delete_pending_retry (status, next_delete_attempt_at) WHERE status = 'DELETE_PENDING'`.
    - Index truy vấn theo chủ sở hữu & trạng thái: `idx_media_assets_uploaded_by_status (uploaded_by, status)`.
+5. **Bulk Recipe Import (`V9`, `V10`):**
+   - `idx_import_batches_status_created (status, created_at DESC, id ASC)`, `idx_import_batches_uploaded_by_created (uploaded_by, created_at DESC, id ASC)`.
+   - Partial indexes dọn dẹp & lease recovery: `idx_import_batches_expires_active (expires_at) WHERE staging_archive_key IS NOT NULL`, `idx_import_batches_expires_preview (expires_at) WHERE status IN ('PREVIEWED', 'PREVIEW_FAILED')`, `idx_import_batches_confirming_lease (confirm_lease_expires_at) WHERE status = 'CONFIRMING'`.
+   - Partial unique index item hợp lệ: `uq_import_batch_items_active_code (batch_id, recipe_code) WHERE action <> 'ERROR' AND recipe_code IS NOT NULL`.

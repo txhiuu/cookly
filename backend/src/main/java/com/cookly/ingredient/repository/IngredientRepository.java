@@ -31,6 +31,9 @@ public interface IngredientRepository extends JpaRepository<Ingredient, UUID>, J
     @Query("SELECT i FROM Ingredient i WHERE UPPER(i.code) IN :upperCodes AND i.active = true AND i.deletedAt IS NULL")
     List<Ingredient> findAllActiveByUpperCodes(@Param("upperCodes") Collection<String> upperCodes);
 
+    @Query("SELECT i FROM Ingredient i WHERE UPPER(i.code) IN :upperCodes AND i.deletedAt IS NULL")
+    List<Ingredient> findAllNonDeletedByUpperCodes(@Param("upperCodes") Collection<String> upperCodes);
+
     @Query("SELECT i FROM Ingredient i WHERE i.id IN :ids AND i.active = true AND i.deletedAt IS NULL")
     List<Ingredient> findAllActiveByIds(@Param("ids") Collection<UUID> ids);
 
@@ -118,4 +121,18 @@ public interface IngredientRepository extends JpaRepository<Ingredient, UUID>, J
             @Param("minSimilarity") double minSimilarity,
             Pageable pageable
     );
+
+    @Query(value = """
+            SELECT COUNT(*) FILTER (WHERE deleted_at IS NULL) AS "totalCount",
+                   COUNT(*) FILTER (WHERE deleted_at IS NULL AND is_active = TRUE) AS "activeCount",
+                   COUNT(*) FILTER (WHERE deleted_at IS NULL AND is_active = FALSE) AS "inactiveCount"
+            FROM ingredients
+            """, nativeQuery = true)
+    IngredientAggregateCountsProjection fetchDashboardAggregateCounts();
+
+    interface IngredientAggregateCountsProjection {
+        long getTotalCount();
+        long getActiveCount();
+        long getInactiveCount();
+    }
 }

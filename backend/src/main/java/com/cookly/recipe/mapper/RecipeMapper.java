@@ -5,6 +5,7 @@ import com.cookly.category.mapper.CategoryMapper;
 import com.cookly.common.util.NormalizationUtils;
 import com.cookly.recipe.dto.CookingModeResponse;
 import com.cookly.recipe.dto.CookingStepResponse;
+import com.cookly.recipe.dto.ModerationLogResponse;
 import com.cookly.recipe.dto.RecipeDetailResponse;
 import com.cookly.recipe.dto.RecipeImageResponse;
 import com.cookly.recipe.dto.RecipeIngredientResponse;
@@ -12,6 +13,7 @@ import com.cookly.recipe.dto.RecipeNutritionResponse;
 import com.cookly.recipe.dto.RecipeSummaryResponse;
 import com.cookly.recipe.dto.TagResponse;
 import com.cookly.recipe.entity.CookingStep;
+import com.cookly.recipe.entity.ModerationLog;
 import com.cookly.recipe.entity.Recipe;
 import com.cookly.recipe.entity.RecipeImage;
 import com.cookly.recipe.entity.RecipeImageType;
@@ -197,8 +199,11 @@ public class RecipeMapper {
                 nutrition != null ? nutrition.getCalories() : null,
                 tags == null ? List.of() : List.copyOf(tags),
                 recipe.getPublishedAt(),
+                recipe.getArchivedAt(),
                 recipe.getCreatedAt(),
-                recipe.getUpdatedAt()
+                recipe.getUpdatedAt(),
+                recipe.getVersion(),
+                recipe.isDeleted()
         );
     }
 
@@ -256,13 +261,28 @@ public class RecipeMapper {
                 includeModerationMetadata ? recipe.getReviewedAt() : null,
                 includeModerationMetadata ? recipe.getRejectionReason() : null,
                 recipe.getPublishedAt(),
+                includeModerationMetadata ? recipe.getArchivedAt() : null,
                 recipe.getCreatedAt(),
                 recipe.getUpdatedAt(),
+                recipe.getVersion(),
                 ingredientResponses,
                 stepResponses,
                 imageResponses,
                 toNutritionResponse(nutrition),
                 tags == null ? List.of() : List.copyOf(tags)
+        );
+    }
+
+    public ModerationLogResponse toModerationLogResponse(ModerationLog entry, User actor) {
+        return new ModerationLogResponse(
+                entry.getId(),
+                entry.getRecipe().getId(),
+                actor != null ? userMapper.toSummaryResponse(actor) : null,
+                entry.getAction(),
+                entry.getFromStatus(),
+                entry.getToStatus(),
+                entry.getReason(),
+                entry.getCreatedAt()
         );
     }
 

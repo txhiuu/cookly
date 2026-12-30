@@ -32,7 +32,10 @@ public record RecipeSummaryResponse(
         Integer calories,
         List<TagResponse> tags,
         Instant publishedAt,
+        Instant archivedAt,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        long version,
+        boolean deleted
 ) {
 }

@@ -92,6 +92,11 @@ class RecipeRateLimitPostgresIntegrationTest {
     void cleanupTestData() {
         transactionTemplate.executeWithoutResult(status -> {
             jdbcTemplate.update("DELETE FROM rate_limit_buckets");
+            com.cookly.support.TestModerationLogCleanupSupport.deleteLogsForRecipesAndActors(
+                    jdbcTemplate,
+                    createdRecipeIds,
+                    createdUserIds
+            );
             for (UUID recipeId : createdRecipeIds) {
                 jdbcTemplate.update("DELETE FROM recipe_tags WHERE recipe_id = ?", recipeId);
                 jdbcTemplate.update("DELETE FROM recipe_images WHERE recipe_id = ?", recipeId);

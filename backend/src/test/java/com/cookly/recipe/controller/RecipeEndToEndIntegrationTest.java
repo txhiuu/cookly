@@ -94,6 +94,11 @@ class RecipeEndToEndIntegrationTest {
     @AfterEach
     void cleanupTestData() {
         transactionTemplate.executeWithoutResult(status -> {
+            com.cookly.support.TestModerationLogCleanupSupport.deleteLogsForRecipesAndActors(
+                    jdbcTemplate,
+                    createdRecipeIds,
+                    createdUserIds
+            );
             for (UUID recipeId : createdRecipeIds) {
                 jdbcTemplate.update("DELETE FROM recipe_tags WHERE recipe_id = ?", recipeId);
                 jdbcTemplate.update("DELETE FROM recipe_images WHERE recipe_id = ?", recipeId);
@@ -268,7 +273,17 @@ class RecipeEndToEndIntegrationTest {
         mockMvc.perform(put("/api/v1/recipes/{id}", recipeId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenB)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(createBody))
+                        .content("""
+                                {
+                                  "title": "Blocked IDOR Update",
+                                  "categoryId": "%s",
+                                  "difficulty": "EASY",
+                                  "prepTimeMinutes": 10,
+                                  "cookTimeMinutes": 10,
+                                  "servings": 1,
+                                  "version": 0
+                                }
+                                """.formatted(category.id())))
                 .andExpect(status().isForbidden());
         mockMvc.perform(post("/api/v1/recipes/{id}/submit-review", recipeId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenB))
@@ -299,18 +314,23 @@ class RecipeEndToEndIntegrationTest {
                         .param("status", "PENDING_REVIEW"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].id").value(recipeId.toString()));
-        mockMvc.perform(get("/api/v1/admin/recipes/{id}", recipeId)
+        MvcResult adminDetailRes = mockMvc.perform(get("/api/v1/admin/recipes/{id}", recipeId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andReturn();
+        String rejectEtag = adminDetailRes.getResponse().getHeader(HttpHeaders.ETAG);
+        assertThat(rejectEtag).isNotBlank();
 
         mockMvc.perform(patch("/api/v1/admin/recipes/{id}/reject", recipeId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .header(HttpHeaders.IF_MATCH, rejectEtag)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"rejectionReason\":\"  \"}"))
                 .andExpect(status().isBadRequest());
 
         mockMvc.perform(patch("/api/v1/admin/recipes/{id}/reject", recipeId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .header(HttpHeaders.IF_MATCH, rejectEtag)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"rejectionReason\":\"Cần bổ sung nhiệt độ nướng rõ hơn.\",\"reviewedBy\":\"" + userB.id() + "\"}"))
                 .andExpect(status().isOk())
@@ -361,7 +381,8 @@ class RecipeEndToEndIntegrationTest {
                     "proteinG": 33.00,
                     "servingUnit": "1 phần"
                   },
-                  "tags": ["Cơm Gia Đình"]
+                  "tags": ["Cơm Gia Đình"],
+                  "version": 2
                 }
                 """.formatted(category.id(), pork.id());
 
@@ -386,8 +407,10 @@ class RecipeEndToEndIntegrationTest {
                 .andExpect(jsonPath("$.data.rejectionReason").value(nullValue()));
 
         // Step 9 – ADMIN publishes recipe -> PUBLISHED
+        String publishEtag = fetchAdminDetailEtag(adminToken, recipeId);
         mockMvc.perform(patch("/api/v1/admin/recipes/{id}/publish", recipeId)
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .header(HttpHeaders.IF_MATCH, publishEtag))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("PUBLISHED"))
                 .andExpect(jsonPath("$.data.publishedAt").isNotEmpty())
@@ -527,7 +550,8 @@ class RecipeEndToEndIntegrationTest {
                                   "cookTimeMinutes": 20,
                                   "servings": 2,
                                   "ingredients": [{"ingredientId": "%s", "quantity": 250.000, "unit": "g"}],
-                                  "cookingSteps": [{"stepNumber": 1, "instruction": "Trụng bún qua nước sôi."}]
+                                  "cookingSteps": [{"stepNumber": 1, "instruction": "Trụng bún qua nước sôi."}],
+                                  "version": 0
                                 }
                                 """.formatted(activeCat.id(), activeIng.id())))
                 .andExpect(status().isOk())
@@ -546,7 +570,8 @@ class RecipeEndToEndIntegrationTest {
                                   "cookTimeMinutes": 20,
                                   "servings": 2,
                                   "ingredients": [{"ingredientId": "%s", "quantity": 250.000, "unit": "g"}],
-                                  "cookingSteps": [{"stepNumber": 1, "instruction": "Trụng bún."}]
+                                  "cookingSteps": [{"stepNumber": 1, "instruction": "Trụng bún."}],
+                                  "version": 1
                                 }
                                 """.formatted(otherInactiveCat.id(), activeIng.id())))
                 .andExpect(status().isBadRequest())
@@ -568,7 +593,8 @@ class RecipeEndToEndIntegrationTest {
                                     {"ingredientId": "%s", "quantity": 250.000, "unit": "g"},
                                     {"ingredientId": "%s", "quantity": 5.000, "unit": "g"}
                                   ],
-                                  "cookingSteps": [{"stepNumber": 1, "instruction": "Trụng bún."}]
+                                  "cookingSteps": [{"stepNumber": 1, "instruction": "Trụng bún."}],
+                                  "version": 1
                                 }
                                 """.formatted(activeCat.id(), activeIng.id(), otherInactiveIng.id())))
                 .andExpect(status().isBadRequest())
@@ -608,6 +634,16 @@ class RecipeEndToEndIntegrationTest {
                                 + "\",\"difficulty\":\"EASY\",\"prepTimeMinutes\":5,\"cookTimeMinutes\":5,\"servings\":1}"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.errorCode").value("ACCOUNT_DISABLED"));
+    }
+
+    private String fetchAdminDetailEtag(String adminToken, UUID recipeId) throws Exception {
+        MvcResult res = mockMvc.perform(get("/api/v1/admin/recipes/{id}", recipeId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andReturn();
+        String etag = res.getResponse().getHeader(HttpHeaders.ETAG);
+        assertThat(etag).isNotBlank();
+        return etag;
     }
 
     private String loginAndGetAccessToken(String email) throws Exception {

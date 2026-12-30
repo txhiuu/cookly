@@ -39,7 +39,8 @@ public class UserMapper {
                 user.getLastLoginAt(),
                 roles == null ? Set.of() : Set.copyOf(roles),
                 user.getCreatedAt(),
-                user.getUpdatedAt()
+                user.getUpdatedAt(),
+                user.getAdminVersion()
         );
     }
 

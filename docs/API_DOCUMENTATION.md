@@ -1,6 +1,6 @@
 # API DOCUMENTATION – COOKLY
 
-> **Phạm vi & Trạng thái hiện tại (Batch 02 – `WP01`–`WP08` `COMPLETED`):** Tài liệu này quy định thiết kế REST API dùng chung cho Website (Next.js) và Mobile App (Expo). Backend đã hoàn tất & nghiệm thu **`WP04`** (`WP04-A`–`WP04-F`), **`WP05`** (`WP05-A`–`WP05-C`), **`WP06`** (15 Recipe endpoints + E2E + concurrency), **`WP07`** (`WP07-A`–`WP07-D`: Cloudinary HTTP5, `V6 media_assets`, pure-Java WebP + EXIF strip, `/api/v1/media/images`, `/api/v1/media/images/staged/{assetId}`, `MediaAssetReferenceChecker` SPI, claim/attach/release trên `Recipe`/`Category`/`Ingredient`, `AFTER_COMMIT` wakeup, durable cleanup scheduler đa instance & Production fail-closed guards), và **`WP08`** (`on-profile: prod | production` hardening, Postman 13 thư mục [`67` requests], **`373/373` tests PASS** across `90` Surefire XML reports); **`WP08`** & **`BATCH 02`** đã nghiệm thu (`COMPLETED`), sẵn sàng cho **BATCH 03**.
+> **Phạm vi & Trạng thái hiện tại (Batch 04 – Backend & Admin Studio `COMPLETED`):** Tài liệu này quy định thiết kế REST API dùng chung cho Website (Next.js) và Mobile App (Expo). Toàn bộ API nền tảng Auth (`WP04`), Catalog (`WP05`), Recipe Core (`WP06`), Media Lifecycle (`WP07`), Admin Dashboard/Governance/User Concurrency (`WP04-B/E1A/E2A`) và Admin Bulk ZIP/Excel Recipe Import (`WP04-C/C-R1` — 6 endpoints) đã triển khai và kiểm chứng trên PostgreSQL `18.7` (`V1`–`V11`); các module Engagement/Community/Planner/Notifications/Content-Reports thuộc **Batch 05+**.
 
 ---
 
@@ -19,7 +19,7 @@
    - Kết quả phân trang luôn trả kèm metadata (`page`, `size`, `totalElements`, `totalPages`, `hasNext`).
 5. **Tài liệu tương tác & Kiểm thử:**
    - Swagger UI / OpenAPI 3 (`/swagger-ui.html`, `/v3/api-docs`) dùng scheme `bearerAuth` (`type: http`, `scheme: bearer`, `bearerFormat: JWT`) gắn có chọn lọc theo từng operation cần Bearer JWT (tuyệt đối không gắn toàn cục cho public endpoints) phục vụ dev & kiểm thử Bearer endpoints.
-   - Postman Collection chính thức 13 thư mục (`Auth`, `Catalog`, `Recipes` và `13 – Media Upload & Staged Cleanup` — đã kiểm chứng contract tự động qua `PostmanCollectionContractUnitTest`, chưa chạy Newman / Postman Runner thực tế): [docs/postman/README.md](postman/README.md).
+   - Postman Collection chính thức **15 thư mục / 94 requests** (`Auth`, `Catalog`, `Recipes` + `If-Match`/`version`, `Media`, `14 – Admin Governance`, `15 – Admin Bulk ZIP/Excel Recipe Import` — đã kiểm chứng contract tự động qua `PostmanCollectionContractUnitTest`, chưa chạy Newman / Postman Runner thực tế): [docs/postman/README.md](postman/README.md).
 
 ---
 
@@ -147,7 +147,7 @@
 | `POST` | `/api/v1/recipes/search/smart-ingredients` | `GUEST` | **Smart Ingredient Search:** Public stateless `POST` nhận danh sách `ingredientIds`/`ingredientNames` + `includeOptionalIngredients`, xếp hạng `PUBLISHED` theo độ khớp; bảo vệ bằng IP rate limit (`RECIPE_SMART_SEARCH_IP`) |
 | `GET` | `/api/v1/recipes/{id}/cooking-mode` | `GUEST` | Payload tinh gọn cho **Cooking Mode & Timer** (`PUBLISHED` only: các bước `1..N`, `durationSeconds`, `tip`, `coverImageUrl`, ảnh `STEP` theo từng bước) |
 | `POST` | `/api/v1/recipes` | `USER/ADMIN` | Tạo công thức nháp (`DRAFT`, `USER_SUBMISSION`), `authorId` lấy tuyệt đối từ `CooklyUserPrincipal`; bảo vệ bằng Rate Limit `USER` + `IP` |
-| `PUT` | `/api/v1/recipes/{id}` | `USER (owner)` | Cập nhật công thức nháp hoặc bị từ chối (`DRAFT`/`REJECTED`) của bản thân (`403` nếu không phải tác giả, `422` nếu trạng thái khác; Admin cập nhật qua `/api/v1/admin/recipes/{id}`) |
+| `PUT` | `/api/v1/recipes/{id}` | `USER (owner)` | Cập nhật công thức nháp hoặc bị từ chối (`DRAFT`/`REJECTED`) của bản thân; yêu cầu trường `version` khớp lạc quan (`409 RECIPE_VERSION_CONFLICT` khi cũ, `403` nếu không phải tác giả, `422` nếu trạng thái khác; Admin cập nhật qua `/api/v1/admin/recipes/{id}`) |
 | `POST` | `/api/v1/recipes/{id}/submit-review` | `USER (owner)` | Gửi công thức từ `DRAFT`/`REJECTED` sang `PENDING_REVIEW` (`422` nếu thiếu nguyên liệu/bước nấu) |
 | `DELETE` | `/api/v1/recipes/{id}` | `USER (owner)` | Xóa mềm công thức thuộc sở hữu của người dùng hiện tại (`deletedAt = now`, giải phóng `slug`) |
 
@@ -196,42 +196,48 @@
 | `POST` | `/api/v1/devices/push-token` | `USER/ADMIN` | Đăng ký hoặc làm mới Expo Push Token cho Mobile App |
 | `DELETE` | `/api/v1/devices/push-token` | `USER/ADMIN` | Hủy đăng ký push token khi đăng xuất trên thiết bị |
 
-### Module 9: Admin Dashboard, Management & Moderation (`/api/v1/admin`)
+### Module 9: Admin Dashboard, Management & Moderation (`/api/v1/admin`) *(Đã triển khai Batch 02 + Batch 04 `WP04-B/E1A/E2A`; riêng `/moderation/reports` thuộc Batch 05)*
 | Method | Endpoint | Quyền | Mô tả |
 | :--- | :--- | :---: | :--- |
-| `GET` | `/api/v1/admin/dashboard/summary` | `ADMIN` | Số liệu tổng quan (tổng công thức theo trạng thái, người dùng, lượt import, báo cáo mở) |
-| `GET` / `PATCH` | `/api/v1/admin/users`, `/api/v1/admin/users/{id}/status` | `ADMIN` | Quản trị danh sách tài khoản, khóa/mở khóa/đổi vai trò |
+| `GET` | `/api/v1/admin/dashboard/summary` | `ADMIN` | Tổng hợp số liệu nền tảng (`recipes` gồm `archived`/`softDeleted`/`bySource`, `users` gồm `activeAdmins`, `catalog`, `media`, và `pendingReviewQueue` theo query `queueLimit` `1..20`, mặc định `5`) |
+| `GET` | `/api/v1/admin/users` | `ADMIN` | Danh sách phân trang người dùng chưa xóa mềm (`q`, `status`, `role`, `emailVerified`, sort allowlist) kèm `roles` & `adminVersion` |
+| `GET` | `/api/v1/admin/users/{id}` | `ADMIN` | Chi tiết metadata người dùng, danh sách `roles` và bộ đếm `adminVersion` (`404` nếu không tồn tại/đã xóa) |
+| `PATCH` | `/api/v1/admin/users/{id}/status` | `ADMIN` | Chuyển trạng thái tài khoản (`ACTIVE`/`LOCKED`/`DISABLED`) với `expectedAdminVersion` (`409 USER_VERSION_CONFLICT` khi cũ, `422 SELF_ADMIN_ACTION_NOT_ALLOWED` tự khóa/vô hiệu hóa chính mình, `409 LAST_ACTIVE_ADMIN_REQUIRED` chặn khóa Admin hoạt động cuối cùng; tăng `adminVersion` & `authVersion` và thu hồi Refresh Tokens khi khóa/vô hiệu hóa) |
+| `PUT` | `/api/v1/admin/users/{id}/roles` | `ADMIN` | Thay thế bộ vai trò (`USER`, `ADMIN`) với `expectedAdminVersion` (`409 USER_VERSION_CONFLICT` khi cũ, `422 SELF_ADMIN_ACTION_NOT_ALLOWED` tự gỡ quyền `ADMIN`, `409 LAST_ACTIVE_ADMIN_REQUIRED` chặn hạ quyền Admin hoạt động cuối cùng; tăng `adminVersion` & `authVersion` và thu hồi Refresh Tokens khi thay đổi thực sự) |
 | `GET` | `/api/v1/admin/categories` | `ADMIN` | Danh sách phân trang Category quản trị (bao gồm `inactive`, loại soft-delete), lọc `q` (`<= 100` chars) & `active`, sort allowlist (`sortOrder`, `name`, `code`, `slug`, `active`, `createdAt`, `updatedAt`) |
 | `GET` | `/api/v1/admin/categories/{id}` | `ADMIN` | Chi tiết Category theo UUID (`404` nếu không tồn tại hoặc đã xóa mềm) |
 | `POST` | `/api/v1/admin/categories` | `ADMIN` | Tạo Category mới (`201 Created` + `Location`); tự sinh `slug` từ `name` nếu trống, trả `409` nếu trùng `code`/`name`/`slug` |
 | `PUT` | `/api/v1/admin/categories/{id}` | `ADMIN` | Cập nhật Category theo UUID (`404` nếu không tồn tại, `409` nếu trùng `code`/`name`/`slug`) |
 | `PATCH` | `/api/v1/admin/categories/{id}/status` | `ADMIN` | Bật/tắt trạng thái hiển thị `active` (`UpdateCategoryStatusRequest`) |
-| `DELETE` | `/api/v1/admin/categories/{id}` | `ADMIN` | Xóa mềm Category (`deletedAt = now`, `active = false`), giải phóng `code`/`name`/`slug` tái sử dụng |
+| `DELETE` | `/api/v1/admin/categories/{id}` | `ADMIN` | Xóa mềm Category (`deletedAt = now`, `active = false`), giải phóng `code`/`name`/`slug` tái sử dụng (bảo vệ `CATEGORY_IN_USE`) |
 | `GET` | `/api/v1/admin/ingredients` | `ADMIN` | Danh sách & tìm kiếm từ điển nguyên liệu quản trị (bao gồm `inactive`), lọc `q` (`2..100` chars), `ingredientGroup`, `active`, sort allowlist (`name`, `code`, `ingredientGroup`, `active`, `createdAt`, `updatedAt`) |
 | `GET` | `/api/v1/admin/ingredients/{id}` | `ADMIN` | Chi tiết nguyên liệu theo UUID (`404` nếu không tồn tại hoặc đã xóa mềm) |
 | `POST` | `/api/v1/admin/ingredients` | `ADMIN` | Tạo nguyên liệu chuẩn (`201 Created` + `Location`); server tự sinh `normalizedName`, giữ `defaultUnit` trong `allowedUnits` JSONB, trả `409` nếu trùng `code`/`normalizedName` |
 | `PUT` | `/api/v1/admin/ingredients/{id}` | `ADMIN` | Cập nhật nguyên liệu theo UUID (`404`/`409`) |
 | `PATCH` | `/api/v1/admin/ingredients/{id}/status` | `ADMIN` | Bật/tắt trạng thái hoạt động `active` (`UpdateIngredientStatusRequest`) |
-| `DELETE` | `/api/v1/admin/ingredients/{id}` | `ADMIN` | Xóa mềm nguyên liệu (`deletedAt = now`, `active = false`), giải phóng `code`/`normalizedName` |
-| `GET` | `/api/v1/admin/recipes` | `ADMIN` | Danh sách phân trang toàn bộ công thức chưa xóa mềm (`DRAFT`, `PENDING_REVIEW`, `PUBLISHED`, `REJECTED`), lọc `status`, `authorId`, `sourceType`, `category`, `difficulty`, `maxCookTime`, `maxCalories`, `tag`, `q` |
-| `GET` | `/api/v1/admin/recipes/{id}` | `ADMIN` | Chi tiết công thức quản trị gồm đầy đủ metadata kiểm duyệt (`reviewedBy`, `reviewedAt`, `rejectionReason`) |
-| `POST` | `/api/v1/admin/recipes` | `ADMIN` | Tạo mới công thức biên tập (`MANUAL`, trạng thái khởi tạo `DRAFT`) |
-| `PUT` | `/api/v1/admin/recipes/{id}` | `ADMIN` | Cập nhật công thức bất kỳ chưa xóa mềm (bảo toàn tham chiếu danh mục/nguyên liệu inactive cũ, chặn gán mới inactive) |
-| `PATCH` | `/api/v1/admin/recipes/{id}/publish` | `ADMIN` | Phê duyệt và xuất bản công thức công khai (`DRAFT`/`PENDING_REVIEW` → `PUBLISHED`) |
-| `PATCH` | `/api/v1/admin/recipes/{id}/reject` | `ADMIN` | Từ chối công thức `PENDING_REVIEW` kèm lý do bắt buộc (`rejectionReason`) |
-| `DELETE` | `/api/v1/admin/recipes/{id}` | `ADMIN` | Xóa mềm công thức (`deletedAt = now`), giải phóng `slug` tái sử dụng |
-| `PATCH` | `/api/v1/admin/recipes/{id}/archive` | `ADMIN` | *(Dự kiến Batch 04)* Lưu trữ / gỡ xuất bản công thức khi bổ sung trạng thái `ARCHIVED` ngoài V3 |
-| `GET` / `PATCH` | `/api/v1/admin/moderation/reports`, `/api/v1/admin/moderation/reports/{id}` | `ADMIN` | Xem và xử lý báo cáo vi phạm (`Content Moderation`), ẩn bình luận/review/bài cộng đồng |
+| `DELETE` | `/api/v1/admin/ingredients/{id}` | `ADMIN` | Xóa mềm nguyên liệu (`deletedAt = now`, `active = false`), giải phóng `code`/`normalizedName` (bảo vệ `INGREDIENT_IN_USE`) |
+| `GET` | `/api/v1/admin/recipes` | `ADMIN` | Danh sách phân trang toàn bộ công thức (`DRAFT`, `PENDING_REVIEW`, `PUBLISHED`, `REJECTED`, `ARCHIVED`), tùy chọn `includeDeleted=true` (mặc định `false`), lọc `status`, `authorId`, `sourceType`, `category`, `difficulty`, `maxCookTime`, `maxCalories`, `tag`, `q` & sort allowlist gồm `archivedAt` |
+| `GET` | `/api/v1/admin/recipes/{id}` | `ADMIN` | Chi tiết công thức quản trị gồm metadata kiểm duyệt (`reviewedBy`, `reviewedAt`, `rejectionReason`, `archivedAt`, `version`) và header **strong `ETag`** (`"rcp-<32hex>"`) |
+| `POST` | `/api/v1/admin/recipes` | `ADMIN` | Tạo mới công thức biên tập (`MANUAL`, khởi tạo `DRAFT`), ghi `CREATE` moderation log và trả kèm strong `ETag` |
+| `PUT` | `/api/v1/admin/recipes/{id}` | `ADMIN` | Cập nhật công thức bất kỳ chưa xóa mềm (bảo toàn tham chiếu cũ, chặn gán mới inactive; bắt buộc `version` trả `409 RECIPE_VERSION_CONFLICT` khi cũ), ghi `EDIT` log & trả `ETag` mới |
+| `PATCH` | `/api/v1/admin/recipes/{id}/publish` | `ADMIN` | Phê duyệt & xuất bản (`DRAFT`/`PENDING_REVIEW` → `PUBLISHED`), **bắt buộc header strong `If-Match`** (`428 PRECONDITION_REQUIRED` nếu thiếu, `400 INVALID_IF_MATCH` nếu sai cú pháp/weak/`*`/nhiều header, `412 PRECONDITION_FAILED` nếu lệch ETag), ghi `PUBLISH` log |
+| `PATCH` | `/api/v1/admin/recipes/{id}/reject` | `ADMIN` | Từ chối công thức `PENDING_REVIEW` kèm `rejectionReason`, **bắt buộc header strong `If-Match`** (`428`/`400`/`412`), ghi `REJECT` log |
+| `PATCH` | `/api/v1/admin/recipes/{id}/archive` | `ADMIN` | Lưu trữ công thức `PUBLISHED` → `ARCHIVED`, set `archivedAt`, gỡ hiển thị công khai và ghi `ARCHIVE` log |
+| `PATCH` | `/api/v1/admin/recipes/{id}/unarchive` | `ADMIN` | Đưa công thức `ARCHIVED` → `DRAFT` (không bao giờ tự publish lại), xóa `archivedAt` và ghi `UNARCHIVE` log |
+| `PATCH` | `/api/v1/admin/recipes/{id}/restore` | `ADMIN` | Khôi phục công thức đã xóa mềm về `DRAFT` sau khi xác minh tính duy nhất `slug`/`recipeCode` và toàn vẹn Category/Ingredient (`409` nếu xung đột hoặc catalog đã bị xóa), ghi `RESTORE` log |
+| `GET` | `/api/v1/admin/recipes/{id}/moderation-logs` | `ADMIN` | Lịch sử kiểm duyệt append-only bất biến (`V7`–`V8`) của công thức (bao gồm recipe đã xóa mềm), phân trang mới nhất trước |
+| `DELETE` | `/api/v1/admin/recipes/{id}` | `ADMIN` | Xóa mềm công thức (`deletedAt = now`), giải phóng `slug` tái sử dụng và ghi `SOFT_DELETE` log |
+| `GET` / `PATCH` | `/api/v1/admin/moderation/reports`, `/api/v1/admin/moderation/reports/{id}` | `ADMIN` | *(Dự kiến Batch 05)* Xem và xử lý báo cáo vi phạm (`Content Moderation`), ẩn bình luận/review/bài cộng đồng |
 
-### Module 10: Admin Bulk ZIP/Excel Recipe Import (`/api/v1/admin/imports`)
+### Module 10: Admin Bulk ZIP/Excel Recipe Import (`/api/v1/admin/imports`) *(WP04-C / WP04-C-R1 COMPLETED)*
 | Method | Endpoint | Quyền | Mô tả |
 | :--- | :--- | :---: | :--- |
-| `GET` | `/api/v1/admin/imports/template` | `ADMIN` | Tải file template chuẩn `cookly_recipes.xlsx` hoặc gói mẫu tham khảo |
-| `POST` | `/api/v1/admin/imports/preview` | `ADMIN` | Upload `cookly_recipes_import.zip` (`multipart/form-data`), parse 4 sheet, kiểm tra ảnh & phát hiện trùng `recipe_code`, trả về kết quả Preview |
-| `POST` | `/api/v1/admin/imports/{batchId}/confirm` | `ADMIN` | Xác nhận thực thi Import: upload ảnh lên Cloudinary, lưu PostgreSQL ở `DRAFT` hoặc `PENDING_REVIEW` (tuyệt đối không tự Publish) |
-| `DELETE` | `/api/v1/admin/imports/{batchId}` | `ADMIN` | Hủy bỏ một phiên Preview chưa xác nhận và dọn dẹp tệp tạm |
-| `GET` | `/api/v1/admin/imports` | `ADMIN` | Lịch sử các lần Import công thức |
-| `GET` | `/api/v1/admin/imports/{batchId}` | `ADMIN` | Chi tiết từng dòng `recipe_code` và lỗi/kết quả trong một đợt Import |
+| `GET` | `/api/v1/admin/imports/template` | `ADMIN` | Tải tệp mẫu Excel chuẩn 4 sheet (`cookly_recipes_template.xlsx`: `Recipes`, `Ingredients`, `CookingSteps`, `RecipeImages`) kèm dữ liệu mẫu literal không công thức/macro (`Cache-Control: no-store`) |
+| `POST` | `/api/v1/admin/imports/preview` | `ADMIN` | Upload 1 gói `cookly_recipes_import.zip` (`multipart/form-data`, field `file`), kiểm tra ZIP bomb/traversal/XXE/POI inflate ratio, parse 4 sheet, đối chiếu `recipe_code` (`CREATE` vs `UPDATE`), kiểm tra ảnh raster cục bộ không upload Cloudinary và tạo batch `PREVIEWED` hoặc `PREVIEW_FAILED` (bảo vệ bằng Distributed Rate Limit `IMPORT_PREVIEW_IP`/`USER`) |
+| `POST` | `/api/v1/admin/imports/{batchId}/confirm` | `ADMIN` | Thực thi idempotent phiên `PREVIEWED` hợp lệ với fencing lease (`confirmAttemptId`), upload ảnh ngoài DB transaction qua `MediaService` (trả `503 MEDIA_STORAGE_DISABLED` nếu có ảnh khi `APP_MEDIA_ENABLED=false`), commit atomically ở `DRAFT`/`PENDING_REVIEW` kèm `IMPORT_CREATE`/`IMPORT_UPDATE` logs và tự dọn staged media nếu rollback (`422` nếu recipe đích đang `ARCHIVED`, `409` nếu version/deleted/batch conflict, rate limit `IMPORT_CONFIRM_IP`/`USER`) |
+| `DELETE` | `/api/v1/admin/imports/{batchId}` | `ADMIN` | Hủy phiên `PREVIEWED`/`PREVIEW_FAILED` chưa confirm và xóa gói ZIP staging (`409` nếu đã `COMPLETED`/`CONFIRMING`) |
+| `GET` | `/api/v1/admin/imports` | `ADMIN` | Lịch sử các đợt Import (`status` filter tùy chọn, `page`, `size`, `sort` mặc định `createdAt,desc`) |
+| `GET` | `/api/v1/admin/imports/{batchId}` | `ADMIN` | Chi tiết đợt Import gồm trạng thái batch, `globalErrors`, từng item (`CREATE`/`UPDATE`/`ERROR` vs `VALID`/`INVALID`/`APPLIED`/`FAILED`) và `result` nếu đã Confirm |
 
 ### Module 11: Media Upload, Domain Binding & Cleanup Lifecycle (`/api/v1/media`) *(WP07-C/D COMPLETED)*
 | Method | Endpoint | Quyền | Mô tả |

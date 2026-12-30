@@ -29,6 +29,8 @@ public class RefreshToken extends BaseEntity {
     public static final String REASON_LOGOUT_ALL = "LOGOUT_ALL";
     public static final String REASON_PASSWORD_RESET = "PASSWORD_RESET";
     public static final String REASON_PASSWORD_CHANGED = "PASSWORD_CHANGED";
+    public static final String REASON_ADMIN_STATUS_CHANGE = "ADMIN_STATUS_CHANGE";
+    public static final String REASON_ADMIN_ROLE_CHANGE = "ADMIN_ROLE_CHANGE";
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "user_id", nullable = false)

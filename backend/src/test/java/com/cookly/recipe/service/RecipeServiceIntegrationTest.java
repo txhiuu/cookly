@@ -112,6 +112,11 @@ class RecipeServiceIntegrationTest {
     @AfterEach
     void cleanupTestData() {
         transactionTemplate.executeWithoutResult(status -> {
+            com.cookly.support.TestModerationLogCleanupSupport.deleteLogsForRecipesAndActors(
+                    jdbcTemplate,
+                    createdRecipeIds,
+                    createdUserIds
+            );
             for (UUID recipeId : createdRecipeIds) {
                 jdbcTemplate.update("DELETE FROM recipe_tags WHERE recipe_id = ?", recipeId);
                 jdbcTemplate.update("DELETE FROM recipe_images WHERE recipe_id = ?", recipeId);
@@ -254,7 +259,8 @@ class RecipeServiceIntegrationTest {
                                 null,
                                 "1 đĩa"
                         ),
-                        List.of("Nhanh Gọn")
+                        List.of("Nhanh Gọn"),
+                        created.version()
                 )
         );
 
@@ -288,7 +294,8 @@ class RecipeServiceIntegrationTest {
                         List.of(new CookingStepRequest(1, null, "Xào nhanh.", 180, null)),
                         List.of(),
                         null,
-                        List.of()
+                        List.of(),
+                        updated.version()
                 )
         );
 
@@ -351,7 +358,8 @@ class RecipeServiceIntegrationTest {
                         List.of(new CookingStepRequest(1, null, "Kho nhỏ lửa 25 phút.", 1500, null)),
                         null,
                         null,
-                        null
+                        null,
+                        created.version()
                 )
         );
         assertThat(keptUpdate.category().id()).isEqualTo(catOld.id());
@@ -375,7 +383,8 @@ class RecipeServiceIntegrationTest {
                         List.of(new CookingStepRequest(1, null, "Kho.", null, null)),
                         null,
                         null,
-                        null
+                        null,
+                        keptUpdate.version()
                 )
         ))
                 .isInstanceOf(BadRequestException.class)
@@ -403,7 +412,8 @@ class RecipeServiceIntegrationTest {
                         List.of(new CookingStepRequest(1, null, "Kho.", null, null)),
                         null,
                         null,
-                        null
+                        null,
+                        keptUpdate.version()
                 )
         ))
                 .isInstanceOf(BadRequestException.class)
@@ -474,7 +484,8 @@ class RecipeServiceIntegrationTest {
                         List.of(new CookingStepRequest(1, "Nấu bí", "Nấu chín mềm bí đỏ với đường.", 1200, null)),
                         null,
                         null,
-                        null
+                        null,
+                        incomplete.version()
                 )
         );
 
@@ -517,7 +528,8 @@ class RecipeServiceIntegrationTest {
                         List.of(new CookingStepRequest(1, "Nấu bí", "Nấu chín bí rồi chan nước cốt dừa.", 1500, null)),
                         null,
                         null,
-                        null
+                        null,
+                        rejected.version()
                 )
         );
         assertThat(editedRejected.status()).isEqualTo(RecipeStatus.REJECTED);

@@ -2,6 +2,8 @@ package com.cookly.recipe.controller;
 
 import com.cookly.auth.security.CooklyUserPrincipal;
 import com.cookly.common.exception.GlobalExceptionHandler;
+import com.cookly.common.exception.PreconditionFailedException;
+import com.cookly.common.exception.PreconditionRequiredException;
 import com.cookly.recipe.dto.CreateRecipeRequest;
 import com.cookly.recipe.dto.RecipeDetailResponse;
 import com.cookly.recipe.dto.RecipeSearchCriteria;
@@ -11,6 +13,7 @@ import com.cookly.recipe.dto.UpdateRecipeRequest;
 import com.cookly.recipe.entity.RecipeDifficulty;
 import com.cookly.recipe.entity.RecipeSourceType;
 import com.cookly.recipe.entity.RecipeStatus;
+import com.cookly.recipe.service.RecipeEtagSupport;
 import com.cookly.recipe.service.RecipeService;
 import com.cookly.user.entity.Role;
 import com.cookly.user.entity.RoleName;
@@ -26,6 +29,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -106,22 +110,23 @@ class RecipeAdminControllerTest {
         RecipeSummaryResponse summary = new RecipeSummaryResponse(
                 recipeId, "RCP-ADM", "Cơm Tấm", "com-tam", null, null, null,
                 RecipeDifficulty.MEDIUM, 15, 30, 45, 2, RecipeStatus.PENDING_REVIEW,
-                RecipeSourceType.USER_SUBMISSION, null, null, List.of(), null, Instant.now(), Instant.now()
+                RecipeSourceType.USER_SUBMISSION, null, null, List.of(), null, null, Instant.now(), Instant.now(), 0L, false
         );
         RecipeDetailResponse detail = new RecipeDetailResponse(
                 recipeId, "RCP-ADM", "Cơm Tấm", "com-tam", null, null, null, null,
                 RecipeDifficulty.MEDIUM, 15, 30, 45, 2, RecipeStatus.PUBLISHED,
-                RecipeSourceType.MANUAL, null, Instant.now(), null, Instant.now(), Instant.now(), Instant.now(),
-                List.of(), List.of(), List.of(), null, List.of()
+                RecipeSourceType.MANUAL, null, Instant.now(), null, Instant.now(), null, Instant.now(), Instant.now(),
+                0L, List.of(), List.of(), List.of(), null, List.of()
         );
+        String expectedEtag = RecipeEtagSupport.fromDetailResponse(detail);
 
         when(recipeService.searchAdminRecipes(any(RecipeSearchCriteria.class), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(summary), PageRequest.of(0, 20), 1));
         when(recipeService.getAdminRecipeDetail(recipeId)).thenReturn(detail);
         when(recipeService.createAdminRecipe(eq(adminId), any(CreateRecipeRequest.class))).thenReturn(detail);
         when(recipeService.updateAdminRecipe(eq(recipeId), eq(adminId), any(UpdateRecipeRequest.class))).thenReturn(detail);
-        when(recipeService.publishRecipe(recipeId, adminId)).thenReturn(detail);
-        when(recipeService.rejectRecipe(eq(recipeId), eq(adminId), any(RejectRecipeRequest.class))).thenReturn(detail);
+        when(recipeService.publishRecipe(recipeId, adminId, expectedEtag)).thenReturn(detail);
+        when(recipeService.rejectRecipe(eq(recipeId), eq(adminId), eq(expectedEtag), any(RejectRecipeRequest.class))).thenReturn(detail);
 
         mockMvc.perform(get("/api/v1/admin/recipes")
                         .param("status", "PENDING_REVIEW")
@@ -141,6 +146,7 @@ class RecipeAdminControllerTest {
 
         mockMvc.perform(get("/api/v1/admin/recipes/{id}", recipeId))
                 .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.ETAG, expectedEtag))
                 .andExpect(jsonPath("$.data.id").value(recipeId.toString()));
 
         String createBody = """
@@ -155,23 +161,40 @@ class RecipeAdminControllerTest {
                 """.formatted(categoryId);
         mockMvc.perform(post("/api/v1/admin/recipes").contentType(MediaType.APPLICATION_JSON).content(createBody))
                 .andExpect(status().isCreated())
-                .andExpect(header().string("Location", endsWith("/api/v1/admin/recipes/" + recipeId)));
+                .andExpect(header().string("Location", endsWith("/api/v1/admin/recipes/" + recipeId)))
+                .andExpect(header().string(HttpHeaders.ETAG, expectedEtag));
         verify(recipeService).createAdminRecipe(eq(adminId), any(CreateRecipeRequest.class));
 
-        mockMvc.perform(put("/api/v1/admin/recipes/{id}", recipeId).contentType(MediaType.APPLICATION_JSON).content(createBody))
-                .andExpect(status().isOk());
+        String updateBody = """
+                {
+                  "title":"Cơm Tấm",
+                  "categoryId":"%s",
+                  "difficulty":"MEDIUM",
+                  "prepTimeMinutes":15,
+                  "cookTimeMinutes":30,
+                  "servings":2,
+                  "version":0
+                }
+                """.formatted(categoryId);
+        mockMvc.perform(put("/api/v1/admin/recipes/{id}", recipeId).contentType(MediaType.APPLICATION_JSON).content(updateBody))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.ETAG, expectedEtag));
         verify(recipeService).updateAdminRecipe(eq(recipeId), eq(adminId), any(UpdateRecipeRequest.class));
 
-        mockMvc.perform(patch("/api/v1/admin/recipes/{id}/publish", recipeId))
+        mockMvc.perform(patch("/api/v1/admin/recipes/{id}/publish", recipeId)
+                        .header(HttpHeaders.IF_MATCH, expectedEtag))
                 .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.ETAG, expectedEtag))
                 .andExpect(jsonPath("$.data.status").value("PUBLISHED"));
-        verify(recipeService).publishRecipe(recipeId, adminId);
+        verify(recipeService).publishRecipe(recipeId, adminId, expectedEtag);
 
         mockMvc.perform(patch("/api/v1/admin/recipes/{id}/reject", recipeId)
+                        .header(HttpHeaders.IF_MATCH, expectedEtag)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"rejectionReason\":\"Thiếu bước chiên sườn\",\"reviewedBy\":\"" + UUID.randomUUID() + "\"}"))
-                .andExpect(status().isOk());
-        verify(recipeService).rejectRecipe(eq(recipeId), eq(adminId), any(RejectRecipeRequest.class));
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.ETAG, expectedEtag));
+        verify(recipeService).rejectRecipe(eq(recipeId), eq(adminId), eq(expectedEtag), any(RejectRecipeRequest.class));
 
         mockMvc.perform(delete("/api/v1/admin/recipes/{id}", recipeId))
                 .andExpect(status().isOk())
@@ -191,6 +214,42 @@ class RecipeAdminControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errorCode").value("BAD_REQUEST"));
 
+        mockMvc.perform(patch("/api/v1/admin/recipes/{id}/publish", UUID.randomUUID())
+                        .header(HttpHeaders.IF_MATCH, "\"etag-1\"")
+                        .header(HttpHeaders.IF_MATCH, "\"etag-2\""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("INVALID_IF_MATCH"));
+
         verifyNoInteractions(recipeService);
+    }
+
+    @Test
+    void shouldRender428And412ErrorResponsesForConditionalModerationExceptions() throws Exception {
+        UUID recipeId = UUID.randomUUID();
+        when(recipeService.publishRecipe(recipeId, adminId, null))
+                .thenThrow(new PreconditionRequiredException("If-Match header with a strong ETag is required"));
+        when(recipeService.publishRecipe(recipeId, adminId, "\"\""))
+                .thenThrow(new PreconditionFailedException("Recipe state has changed"));
+        when(recipeService.rejectRecipe(eq(recipeId), eq(adminId), eq("\"stale-etag\""), any(RejectRecipeRequest.class)))
+                .thenThrow(new PreconditionFailedException("Recipe state has changed"));
+
+        mockMvc.perform(patch("/api/v1/admin/recipes/{id}/publish", recipeId))
+                .andExpect(status().isPreconditionRequired())
+                .andExpect(jsonPath("$.status").value(428))
+                .andExpect(jsonPath("$.errorCode").value("PRECONDITION_REQUIRED"));
+
+        mockMvc.perform(patch("/api/v1/admin/recipes/{id}/publish", recipeId)
+                        .header(HttpHeaders.IF_MATCH, "\"\""))
+                .andExpect(status().isPreconditionFailed())
+                .andExpect(jsonPath("$.status").value(412))
+                .andExpect(jsonPath("$.errorCode").value("PRECONDITION_FAILED"));
+
+        mockMvc.perform(patch("/api/v1/admin/recipes/{id}/reject", recipeId)
+                        .header(HttpHeaders.IF_MATCH, "\"stale-etag\"")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"rejectionReason\":\"Cần bổ sung chi tiết\"}"))
+                .andExpect(status().isPreconditionFailed())
+                .andExpect(jsonPath("$.status").value(412))
+                .andExpect(jsonPath("$.errorCode").value("PRECONDITION_FAILED"));
     }
 }

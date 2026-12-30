@@ -1,5 +1,7 @@
 package com.cookly.ingredient.service;
 
+import com.cookly.ingredient.dto.IngredientDashboardStatistics;
+
 import com.cookly.ingredient.dto.CreateIngredientRequest;
 import com.cookly.ingredient.dto.IngredientResponse;
 import com.cookly.ingredient.dto.IngredientSummaryResponse;
@@ -57,6 +59,11 @@ public interface IngredientService {
     Map<String, Ingredient> findUsableByCodes(Collection<String> codes);
 
     /**
+     * Batch lookup returning all non-deleted ingredients (active or inactive) keyed by uppercase canonical code.
+     */
+    Map<String, Ingredient> findNonDeletedByCodes(Collection<String> codes);
+
+    /**
      * Batch inter-module lookup by IDs to avoid N+1 queries during Recipe creation or Smart Ingredient Search.
      */
     Map<UUID, Ingredient> findUsableByIds(Collection<UUID> ids);
@@ -67,4 +74,6 @@ public interface IngredientService {
      * executing only after any {@code Category} reference lock.
      */
     Map<UUID, Ingredient> findUsableByIdsForReference(Collection<UUID> ids);
+
+    IngredientDashboardStatistics getAdminIngredientStatistics();
 }

@@ -19,6 +19,7 @@ export interface UserResponse {
   roles: RoleName[];
   createdAt: string;
   updatedAt: string;
+  adminVersion?: number;
 }
 
 export interface CsrfTokenResponse {

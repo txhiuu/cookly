@@ -45,7 +45,10 @@ public final class RecipeSpecifications {
     private static Specification<Recipe> buildFilter(RecipeSearchCriteria criteria, boolean publicOnly) {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
-            predicates.add(cb.isNull(root.get("deletedAt")));
+            boolean includeDeleted = !publicOnly && criteria != null && Boolean.TRUE.equals(criteria.includeDeleted());
+            if (!includeDeleted) {
+                predicates.add(cb.isNull(root.get("deletedAt")));
+            }
 
             if (publicOnly) {
                 predicates.add(cb.equal(root.get("status"), RecipeStatus.PUBLISHED));
@@ -75,7 +78,9 @@ public final class RecipeSpecifications {
             String categoryFilter = NormalizationUtils.collapseWhitespace(criteria.category());
             if (categoryFilter != null) {
                 Join<Recipe, Category> categoryJoin = root.join("category", JoinType.INNER);
-                predicates.add(cb.isNull(categoryJoin.get("deletedAt")));
+                if (!includeDeleted) {
+                    predicates.add(cb.isNull(categoryJoin.get("deletedAt")));
+                }
 
                 UUID categoryUuid = parseUuidOrNull(categoryFilter);
                 if (categoryUuid != null) {

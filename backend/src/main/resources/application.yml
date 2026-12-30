@@ -24,8 +24,8 @@ spring:
   servlet:
     multipart:
       enabled: true
-      max-file-size: 6MB
-      max-request-size: 8MB
+      max-file-size: ${SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE:55MB}
+      max-request-size: ${SPRING_SERVLET_MULTIPART_MAX_REQUEST_SIZE:60MB}
       file-size-threshold: 256KB
   mail:
     host: ${MAIL_HOST:}
@@ -306,6 +306,34 @@ app:
           cost: 1
           ttl-seconds: 900
           cooldown-seconds: 0
+        import-preview-user:
+          policy-version: 1
+          capacity: ${APP_IMPORT_PREVIEW_RATE_LIMIT_USER_CAPACITY:5}
+          refill-rate-per-second: ${APP_IMPORT_PREVIEW_RATE_LIMIT_USER_REFILL_PER_SECOND:0.05}
+          cost: 1
+          ttl-seconds: 900
+          cooldown-seconds: 0
+        import-preview-ip:
+          policy-version: 1
+          capacity: ${APP_IMPORT_PREVIEW_RATE_LIMIT_IP_CAPACITY:10}
+          refill-rate-per-second: ${APP_IMPORT_PREVIEW_RATE_LIMIT_IP_REFILL_PER_SECOND:0.1}
+          cost: 1
+          ttl-seconds: 900
+          cooldown-seconds: 0
+        import-confirm-user:
+          policy-version: 1
+          capacity: ${APP_IMPORT_CONFIRM_RATE_LIMIT_USER_CAPACITY:5}
+          refill-rate-per-second: ${APP_IMPORT_CONFIRM_RATE_LIMIT_USER_REFILL_PER_SECOND:0.05}
+          cost: 1
+          ttl-seconds: 900
+          cooldown-seconds: 0
+        import-confirm-ip:
+          policy-version: 1
+          capacity: ${APP_IMPORT_CONFIRM_RATE_LIMIT_IP_CAPACITY:10}
+          refill-rate-per-second: ${APP_IMPORT_CONFIRM_RATE_LIMIT_IP_REFILL_PER_SECOND:0.1}
+          cost: 1
+          ttl-seconds: 900
+          cooldown-seconds: 0
       cleanup:
         enabled: ${APP_RATE_LIMIT_CLEANUP_ENABLED:true}
         interval-ms: ${APP_RATE_LIMIT_CLEANUP_INTERVAL_MS:60000}
@@ -357,6 +385,35 @@ app:
       secure: ${CLOUDINARY_SECURE:true}
       connect-timeout-seconds: ${CLOUDINARY_CONNECT_TIMEOUT_SECONDS:10}
       read-timeout-seconds: ${CLOUDINARY_READ_TIMEOUT_SECONDS:30}
+  import:
+    staging-dir: ${APP_IMPORT_STAGING_DIR:${java.io.tmpdir}/cookly/import-staging}
+    storage:
+      durable-storage-confirmed: ${APP_IMPORT_DURABLE_STORAGE_CONFIRMED:false}
+    preview-ttl-hours: ${APP_IMPORT_PREVIEW_TTL_HOURS:24}
+    confirming-lease-seconds: ${APP_IMPORT_CONFIRMING_LEASE_SECONDS:300}
+    max-recipes-per-batch: ${APP_IMPORT_MAX_RECIPES_PER_BATCH:200}
+    max-error-rows-stored: ${APP_IMPORT_MAX_ERROR_ROWS_STORED:500}
+    zip:
+      max-compressed-bytes: ${APP_IMPORT_ZIP_MAX_COMPRESSED_BYTES:52428800}
+      max-expanded-bytes: ${APP_IMPORT_ZIP_MAX_EXPANDED_BYTES:157286400}
+      max-entries: ${APP_IMPORT_ZIP_MAX_ENTRIES:1000}
+      max-entry-bytes: ${APP_IMPORT_ZIP_MAX_ENTRY_BYTES:10485760}
+      max-workbook-bytes: ${APP_IMPORT_ZIP_MAX_WORKBOOK_BYTES:15728640}
+      max-compression-ratio: ${APP_IMPORT_ZIP_MAX_COMPRESSION_RATIO:100}
+      max-path-depth: ${APP_IMPORT_ZIP_MAX_PATH_DEPTH:6}
+    workbook:
+      max-rows-per-sheet: ${APP_IMPORT_WORKBOOK_MAX_ROWS_PER_SHEET:5000}
+      poi-min-inflate-ratio: ${APP_IMPORT_WORKBOOK_POI_MIN_INFLATE_RATIO:0.01}
+      poi-max-entry-size-bytes: ${APP_IMPORT_WORKBOOK_POI_MAX_ENTRY_SIZE_BYTES:10485760}
+      poi-max-file-count: ${APP_IMPORT_WORKBOOK_POI_MAX_FILE_COUNT:1000}
+    cleanup:
+      enabled: ${APP_IMPORT_CLEANUP_ENABLED:true}
+      initial-delay-ms: ${APP_IMPORT_CLEANUP_INITIAL_DELAY_MS:120000}
+      fixed-delay-ms: ${APP_IMPORT_CLEANUP_FIXED_DELAY_MS:300000}
+      batch-size: ${APP_IMPORT_CLEANUP_BATCH_SIZE:50}
+      lock-key: ${APP_IMPORT_CLEANUP_LOCK_KEY:91472041}
+      lock-timeout-ms: ${APP_IMPORT_CLEANUP_LOCK_TIMEOUT_MS:1000}
+      failure-log-cooldown-seconds: ${APP_IMPORT_CLEANUP_FAILURE_LOG_COOLDOWN_SECONDS:300}
 
 ---
 spring:

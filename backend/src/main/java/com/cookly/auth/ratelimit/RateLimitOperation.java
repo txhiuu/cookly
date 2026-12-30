@@ -17,7 +17,9 @@ public enum RateLimitOperation {
     EMAIL_VERIFY(RateLimitFailureMode.FAIL_OPEN),
     RECIPE_SMART_SEARCH(RateLimitFailureMode.FAIL_OPEN),
     RECIPE_WRITE(RateLimitFailureMode.FAIL_OPEN),
-    MEDIA_UPLOAD(RateLimitFailureMode.FAIL_OPEN);
+    MEDIA_UPLOAD(RateLimitFailureMode.FAIL_OPEN),
+    IMPORT_PREVIEW(RateLimitFailureMode.FAIL_OPEN),
+    IMPORT_CONFIRM(RateLimitFailureMode.FAIL_OPEN);
 
     private final RateLimitFailureMode failureMode;
 

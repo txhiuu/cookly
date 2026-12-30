@@ -96,7 +96,7 @@ public class RecipeController {
     @PutMapping("/{id}")
     @Operation(
             summary = "Update own editable recipe",
-            description = "Updates a recipe owned by the authenticated caller when in `DRAFT` or `REJECTED` status. Non-owners receive HTTP 403; non-editable statuses (`PENDING_REVIEW`, `PUBLISHED`) return HTTP 422.",
+            description = "Updates a recipe owned by the authenticated caller when in `DRAFT` or `REJECTED` status. Requires matching `version` for optimistic concurrency control. Non-owners receive HTTP 403; non-editable statuses (`PENDING_REVIEW`, `PUBLISHED`, `ARCHIVED`) return HTTP 422.",
             security = @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH_SCHEME_NAME)
     )
     @ApiResponses({
@@ -105,7 +105,7 @@ public class RecipeController {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "Missing or invalid Bearer JWT", content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "Caller is not the recipe author or account is not active", content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Recipe or newly referenced catalog item not found", content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Duplicate active slug or tag conflict", content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Duplicate active slug, tag conflict, or stale recipe version (RECIPE_VERSION_CONFLICT)", content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "422", description = "Recipe is not editable in its current status", content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "429", description = "Recipe write rate limit exceeded; check Retry-After header", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })

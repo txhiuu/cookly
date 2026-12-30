@@ -8,6 +8,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.DynamicUpdate;
 
 import java.time.Instant;
 import java.util.LinkedHashSet;
@@ -17,6 +18,7 @@ import java.util.Set;
  * JPA entity mapped strictly to the PostgreSQL `users` table (V1).
  */
 @Entity
+@DynamicUpdate
 @Table(name = "users")
 public class User extends BaseEntity {
 
@@ -56,6 +58,9 @@ public class User extends BaseEntity {
 
     @Column(name = "auth_version", nullable = false)
     private long authVersion = 0L;
+
+    @Column(name = "admin_version", nullable = false)
+    private long adminVersion = 0L;
 
     @Column(name = "deleted_at")
     private Instant deletedAt;
@@ -194,6 +199,14 @@ public class User extends BaseEntity {
 
     public void incrementAuthVersion() {
         this.authVersion++;
+    }
+
+    public long getAdminVersion() {
+        return adminVersion;
+    }
+
+    public void incrementAdminVersion() {
+        this.adminVersion++;
     }
 
     public Instant getDeletedAt() {

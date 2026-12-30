@@ -2,6 +2,9 @@ package com.cookly.recipe.service;
 
 import com.cookly.recipe.dto.CookingModeResponse;
 import com.cookly.recipe.dto.CreateRecipeRequest;
+import com.cookly.recipe.dto.ImportRecipeUpsertCommand;
+import com.cookly.recipe.dto.ModerationLogResponse;
+import com.cookly.recipe.dto.RecipeDashboardStatistics;
 import com.cookly.recipe.dto.RecipeDetailResponse;
 import com.cookly.recipe.dto.RecipeSearchCriteria;
 import com.cookly.recipe.dto.RecipeSummaryResponse;
@@ -12,6 +15,7 @@ import com.cookly.recipe.dto.UpdateRecipeRequest;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -28,11 +32,25 @@ public interface RecipeService {
 
     RecipeDetailResponse updateAdminRecipe(UUID recipeId, UUID adminUserId, UpdateRecipeRequest request);
 
+    RecipeDetailResponse importCreateRecipe(UUID adminUserId, ImportRecipeUpsertCommand command);
+
+    RecipeDetailResponse importUpdateRecipe(UUID recipeId, UUID adminUserId, Long expectedVersion, ImportRecipeUpsertCommand command);
+
     RecipeDetailResponse submitForReview(UUID recipeId, UUID currentUserId);
 
     RecipeDetailResponse publishRecipe(UUID recipeId, UUID adminUserId);
 
+    RecipeDetailResponse publishRecipe(UUID recipeId, UUID adminUserId, String ifMatch);
+
     RecipeDetailResponse rejectRecipe(UUID recipeId, UUID adminUserId, RejectRecipeRequest request);
+
+    RecipeDetailResponse rejectRecipe(UUID recipeId, UUID adminUserId, String ifMatch, RejectRecipeRequest request);
+
+    RecipeDetailResponse archiveRecipe(UUID recipeId, UUID adminUserId);
+
+    RecipeDetailResponse unarchiveRecipe(UUID recipeId, UUID adminUserId);
+
+    RecipeDetailResponse restoreRecipe(UUID recipeId, UUID adminUserId);
 
     void softDeleteUserRecipe(UUID recipeId, UUID currentUserId);
 
@@ -49,6 +67,12 @@ public interface RecipeService {
     Page<RecipeSummaryResponse> searchPublishedRecipes(RecipeSearchCriteria criteria, Pageable pageable);
 
     Page<RecipeSummaryResponse> searchAdminRecipes(RecipeSearchCriteria criteria, Pageable pageable);
+
+    Page<ModerationLogResponse> getModerationLogs(UUID recipeId, Pageable pageable);
+
+    RecipeDashboardStatistics getAdminRecipeStatistics();
+
+    List<RecipeSummaryResponse> getOldestPendingReviewRecipes(int limit);
 
     Page<SmartIngredientSearchResult> smartSearchPublishedRecipes(SmartIngredientSearchRequest request, Pageable pageable);
 }

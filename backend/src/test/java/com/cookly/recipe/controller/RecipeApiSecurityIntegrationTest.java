@@ -103,6 +103,11 @@ class RecipeApiSecurityIntegrationTest {
     @AfterEach
     void cleanupTestData() {
         transactionTemplate.executeWithoutResult(status -> {
+            com.cookly.support.TestModerationLogCleanupSupport.deleteLogsForRecipesAndActors(
+                    jdbcTemplate,
+                    createdRecipeIds,
+                    createdUserIds
+            );
             for (UUID recipeId : createdRecipeIds) {
                 jdbcTemplate.update("DELETE FROM recipe_tags WHERE recipe_id = ?", recipeId);
                 jdbcTemplate.update("DELETE FROM recipe_images WHERE recipe_id = ?", recipeId);
@@ -265,7 +270,8 @@ class RecipeApiSecurityIntegrationTest {
                   "ingredients": [{"ingredientId": "%s", "quantity": 450.000, "unit": "g", "sortOrder": 0}],
                   "cookingSteps": [{"stepNumber": 1, "instruction": "Hầm xương trong 45 phút.", "durationSeconds": 2700}],
                   "images": [{"imageType": "COVER", "cloudinaryPublicId": "cookly/wp06e/cover", "imageUrl": "https://res.cloudinary.com/demo/pho.jpg", "primary": true, "sortOrder": 0}],
-                  "tags": ["Đặc Sản"]
+                  "tags": ["Đặc Sản"],
+                  "version": 0
                 }
                 """.formatted(category.id(), beef.id());
 
@@ -324,6 +330,7 @@ class RecipeApiSecurityIntegrationTest {
 
         mockMvc.perform(patch("/api/v1/admin/recipes/{id}/reject", recipeId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .header(HttpHeaders.IF_MATCH, fetchAdminDetailEtag(adminToken, recipeId))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"rejectionReason\":\"Cần bổ sung thời gian hầm cụ thể.\"}"))
                 .andExpect(status().isOk())
@@ -342,7 +349,7 @@ class RecipeApiSecurityIntegrationTest {
         mockMvc.perform(put("/api/v1/recipes/{id}", recipeId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(userUpdatePayload))
+                        .content(userUpdatePayload.replace("\"version\": 0", "\"version\": 2")))
                 .andExpect(status().isOk());
         mockMvc.perform(post("/api/v1/recipes/{id}/submit-review", recipeId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken))
@@ -350,14 +357,16 @@ class RecipeApiSecurityIntegrationTest {
                 .andExpect(jsonPath("$.data.status").value("PENDING_REVIEW"));
 
         mockMvc.perform(patch("/api/v1/admin/recipes/{id}/publish", recipeId)
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .header(HttpHeaders.IF_MATCH, fetchAdminDetailEtag(adminToken, recipeId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("PUBLISHED"))
                 .andExpect(jsonPath("$.data.reviewedBy.id").value(admin.id().toString()));
 
-        // Re-publishing an already PUBLISHED recipe -> 422 INVALID_RECIPE_STATE_TRANSITION
+        // Re-publishing an already PUBLISHED recipe with current ETag -> 422 INVALID_RECIPE_STATE_TRANSITION
         mockMvc.perform(patch("/api/v1/admin/recipes/{id}/publish", recipeId)
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .header(HttpHeaders.IF_MATCH, fetchAdminDetailEtag(adminToken, recipeId)))
                 .andExpect(status().is(422))
                 .andExpect(jsonPath("$.errorCode").value("INVALID_RECIPE_STATE_TRANSITION"));
 
@@ -410,7 +419,7 @@ class RecipeApiSecurityIntegrationTest {
                         .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "Content-Type"))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://localhost:3000"))
-                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, "Retry-After"));
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, "Retry-After, Content-Disposition, ETag"));
 
         mockMvc.perform(options("/api/v1/recipes")
                         .header(HttpHeaders.ORIGIN, "https://evil.cookly-attacker.com")
@@ -502,6 +511,16 @@ class RecipeApiSecurityIntegrationTest {
         mockMvc.perform(get("/api/v1/admin/recipes/{id}", recipeId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
                 .andExpect(status().isNotFound());
+    }
+
+    private String fetchAdminDetailEtag(String adminToken, UUID recipeId) throws Exception {
+        MvcResult res = mockMvc.perform(get("/api/v1/admin/recipes/{id}", recipeId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andReturn();
+        String etag = res.getResponse().getHeader(HttpHeaders.ETAG);
+        assertThat(etag).isNotBlank();
+        return etag;
     }
 
     private String buildForgedAdminJwt(UUID userId) {

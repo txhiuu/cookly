@@ -124,4 +124,26 @@ public interface MediaAssetRepository extends JpaRepository<MediaAsset, UUID> {
     List<MediaAsset> findAllByStatusAndStagedExpiresAtBefore(MediaAssetStatus status, Instant cutoff);
 
     List<MediaAsset> findAllByStatusAndNextDeleteAttemptAtBefore(MediaAssetStatus status, Instant cutoff);
+
+    @Query(value = """
+            SELECT COUNT(*) AS "totalCount",
+                   COUNT(*) FILTER (WHERE status = 'UPLOAD_PENDING') AS "uploadPendingCount",
+                   COUNT(*) FILTER (WHERE status = 'STAGED') AS "stagedCount",
+                   COUNT(*) FILTER (WHERE status = 'ATTACHED') AS "attachedCount",
+                   COUNT(*) FILTER (WHERE status = 'DELETE_PENDING') AS "deletePendingCount",
+                   COUNT(*) FILTER (WHERE status = 'DELETED') AS "deletedCount",
+                   COUNT(*) FILTER (WHERE status = 'DELETE_FAILED') AS "deleteFailedCount"
+            FROM media_assets
+            """, nativeQuery = true)
+    MediaAggregateCountsProjection fetchDashboardAggregateCounts();
+
+    interface MediaAggregateCountsProjection {
+        long getTotalCount();
+        long getUploadPendingCount();
+        long getStagedCount();
+        long getAttachedCount();
+        long getDeletePendingCount();
+        long getDeletedCount();
+        long getDeleteFailedCount();
+    }
 }

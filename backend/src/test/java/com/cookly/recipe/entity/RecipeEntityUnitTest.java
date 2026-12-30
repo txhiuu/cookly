@@ -15,12 +15,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class RecipeEntityUnitTest {
 
     @Test
-    void shouldExposeStrictV3EnumsWithoutArchivedStatus() {
+    void shouldExposeV7EnumsIncludingArchivedStatus() {
         assertThat(RecipeStatus.values()).containsExactly(
                 RecipeStatus.DRAFT,
                 RecipeStatus.PENDING_REVIEW,
                 RecipeStatus.PUBLISHED,
-                RecipeStatus.REJECTED
+                RecipeStatus.REJECTED,
+                RecipeStatus.ARCHIVED
         );
         assertThat(RecipeDifficulty.values()).containsExactly(
                 RecipeDifficulty.EASY,

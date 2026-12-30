@@ -14,6 +14,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -86,8 +87,15 @@ public class Recipe extends BaseEntity {
     @Column(name = "published_at")
     private Instant publishedAt;
 
+    @Column(name = "archived_at")
+    private Instant archivedAt;
+
     @Column(name = "deleted_at")
     private Instant deletedAt;
+
+    @Version
+    @Column(name = "version", nullable = false)
+    private long version = 0L;
 
     @OneToMany(mappedBy = "recipe", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("sortOrder ASC")
@@ -144,6 +152,16 @@ public class Recipe extends BaseEntity {
         if (this.deletedAt == null) {
             this.deletedAt = Objects.requireNonNull(deletedAt, "deletedAt must not be null");
         }
+    }
+
+    public void restoreFromSoftDelete() {
+        this.deletedAt = null;
+        this.archivedAt = null;
+        this.status = RecipeStatus.DRAFT;
+        this.publishedAt = null;
+        this.reviewedBy = null;
+        this.reviewedAt = null;
+        this.rejectionReason = null;
     }
 
     public void addIngredient(RecipeIngredient ingredient) {
@@ -364,8 +382,20 @@ public class Recipe extends BaseEntity {
         this.publishedAt = publishedAt;
     }
 
+    public Instant getArchivedAt() {
+        return archivedAt;
+    }
+
+    public void setArchivedAt(Instant archivedAt) {
+        this.archivedAt = archivedAt;
+    }
+
     public Instant getDeletedAt() {
         return deletedAt;
+    }
+
+    public long getVersion() {
+        return version;
     }
 
     public List<RecipeIngredient> getRecipeIngredients() {

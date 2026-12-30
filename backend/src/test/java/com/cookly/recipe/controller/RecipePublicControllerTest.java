@@ -85,7 +85,7 @@ class RecipePublicControllerTest {
         RecipeSummaryResponse summary = new RecipeSummaryResponse(
                 UUID.randomUUID(), "RCP-01", "Phở Bò", "pho-bo", "Đậm đà", null, null,
                 RecipeDifficulty.MEDIUM, 20, 40, 60, 4, RecipeStatus.PUBLISHED,
-                RecipeSourceType.MANUAL, null, 480, List.of(), Instant.now(), Instant.now(), Instant.now()
+                RecipeSourceType.MANUAL, null, 480, List.of(), Instant.now(), null, Instant.now(), Instant.now(), 0L, false
         );
         when(recipeService.searchPublishedRecipes(any(RecipeSearchCriteria.class), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(summary), PageRequest.of(0, 10), 1));
@@ -135,8 +135,8 @@ class RecipePublicControllerTest {
         RecipeDetailResponse detail = new RecipeDetailResponse(
                 recipeId, "RCP-01", "Phở Bò", "pho-bo", null, null, null, null,
                 RecipeDifficulty.EASY, 10, 20, 30, 2, RecipeStatus.PUBLISHED, RecipeSourceType.MANUAL,
-                null, null, null, Instant.now(), Instant.now(), Instant.now(),
-                List.of(), List.of(), List.of(), null, List.of()
+                null, null, null, Instant.now(), null, Instant.now(), Instant.now(),
+                0L, List.of(), List.of(), List.of(), null, List.of()
         );
 
         when(recipeService.getPublishedRecipeDetail("pho-bo")).thenReturn(detail);
@@ -193,7 +193,7 @@ class RecipePublicControllerTest {
                 new RecipeSummaryResponse(
                         recipeId, "RCP-01", "Trứng Chiên", "trung-chien", null, null, null,
                         RecipeDifficulty.EASY, 5, 5, 10, 1, RecipeStatus.PUBLISHED,
-                        RecipeSourceType.MANUAL, null, null, List.of(), Instant.now(), Instant.now(), Instant.now()
+                        RecipeSourceType.MANUAL, null, null, List.of(), Instant.now(), null, Instant.now(), Instant.now(), 0L, false
                 ),
                 1, 1, 0, new BigDecimal("1.0000"), List.of("Trứng gà"), List.of()
         );

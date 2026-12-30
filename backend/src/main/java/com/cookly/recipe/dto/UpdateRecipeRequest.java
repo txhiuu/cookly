@@ -64,6 +64,10 @@ public record UpdateRecipeRequest(
         RecipeNutritionRequest nutrition,
 
         @Size(max = 20, message = "Recipe cannot contain more than 20 tags")
-        List<@NotBlank(message = "Tag name must not be blank") @Size(max = 60, message = "Tag name must not exceed 60 characters") String> tags
+        List<@NotBlank(message = "Tag name must not be blank") @Size(max = 60, message = "Tag name must not exceed 60 characters") String> tags,
+
+        @NotNull(message = "Recipe version is required")
+        @Min(value = 0, message = "Recipe version must be greater than or equal to 0")
+        Long version
 ) {
 }

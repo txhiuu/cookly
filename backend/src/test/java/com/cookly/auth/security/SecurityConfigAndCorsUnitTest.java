@@ -55,11 +55,12 @@ class SecurityConfigAndCorsUnitTest {
                 "Authorization",
                 "Content-Type",
                 "Accept",
+                "If-Match",
                 "X-Requested-With",
                 "X-CSRF-TOKEN",
                 "X-Client-Platform"
         );
-        assertThat(config.getExposedHeaders()).containsExactly("Retry-After");
+        assertThat(config.getExposedHeaders()).containsExactly("Retry-After", "Content-Disposition", "ETag");
     }
 
     @Test

@@ -1,5 +1,5 @@
 import { Loader2 } from "lucide-react";
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 export type ButtonVariant =
@@ -62,45 +62,51 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   rightIcon?: ReactNode;
 }
 
-export function Button({
-  variant = "primary",
-  size = "md",
-  isLoading = false,
-  loadingLabel,
-  fullWidth = false,
-  leftIcon,
-  rightIcon,
-  disabled,
-  type = "button",
-  className,
-  children,
-  ...props
-}: ButtonProps) {
-  const isDisabled = Boolean(disabled || isLoading);
+export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
+  function Button(
+    {
+      variant = "primary",
+      size = "md",
+      isLoading = false,
+      loadingLabel,
+      fullWidth = false,
+      leftIcon,
+      rightIcon,
+      disabled,
+      type = "button",
+      className,
+      children,
+      ...props
+    },
+    ref,
+  ) {
+    const isDisabled = Boolean(disabled || isLoading);
 
-  return (
-    <button
-      type={type}
-      disabled={isDisabled}
-      aria-busy={isLoading || undefined}
-      className={buttonVariants({ variant, size, fullWidth, className })}
-      {...props}
-    >
-      {isLoading ? (
-        <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
-      ) : (
-        leftIcon && (
+    return (
+      <button
+        ref={ref}
+        type={type}
+        disabled={isDisabled}
+        aria-busy={isLoading || undefined}
+        className={buttonVariants({ variant, size, fullWidth, className })}
+        {...props}
+      >
+        {isLoading ? (
+          <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+        ) : (
+          leftIcon && (
+            <span className="inline-flex shrink-0 items-center" aria-hidden="true">
+              {leftIcon}
+            </span>
+          )
+        )}
+        <span>{isLoading && loadingLabel ? loadingLabel : children}</span>
+        {!isLoading && rightIcon && (
           <span className="inline-flex shrink-0 items-center" aria-hidden="true">
-            {leftIcon}
+            {rightIcon}
           </span>
-        )
-      )}
-      <span>{isLoading && loadingLabel ? loadingLabel : children}</span>
-      {!isLoading && rightIcon && (
-        <span className="inline-flex shrink-0 items-center" aria-hidden="true">
-          {rightIcon}
-        </span>
-      )}
-    </button>
-  );
-}
+        )}
+      </button>
+    );
+  },
+);

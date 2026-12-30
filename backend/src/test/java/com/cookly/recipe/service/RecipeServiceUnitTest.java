@@ -318,7 +318,7 @@ class RecipeServiceUnitTest {
         when(userRepository.findByIdAndDeletedAtIsNull(strangerId)).thenReturn(Optional.of(stranger));
         when(recipeRepository.findByIdAndDeletedAtIsNullForUpdate(recipeId)).thenReturn(Optional.of(draftEmpty));
         UpdateRecipeRequest updateReq = new UpdateRecipeRequest(
-                "Hack", null, null, null, category.getId(), RecipeDifficulty.EASY, 5, 5, 1, null, null, null, null, null
+                "Hack", null, null, null, category.getId(), RecipeDifficulty.EASY, 5, 5, 1, null, null, null, null, null, 0L
         );
         assertThatThrownBy(() -> recipeService.updateUserRecipe(recipeId, strangerId, updateReq))
                 .isInstanceOf(ForbiddenException.class);

@@ -3,6 +3,7 @@ import { Lora, Plus_Jakarta_Sans } from "next/font/google";
 import type { ReactNode } from "react";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
+import { SiteLayoutChrome } from "@/components/layout/SiteLayoutChrome";
 import { AuthSessionToastSync } from "@/components/providers/AppProviders";
 import { AuthProvider } from "@/components/providers/AuthProvider";
 import { QueryProvider } from "@/components/providers/QueryProvider";
@@ -51,15 +52,9 @@ export default function RootLayout({
           <AuthProvider>
             <ToastProvider>
               <AuthSessionToastSync />
-              <SiteHeader />
-              <main
-                id="main-content"
-                tabIndex={-1}
-                className="flex-1 focus:outline-none"
-              >
+              <SiteLayoutChrome header={<SiteHeader />} footer={<SiteFooter />}>
                 {children}
-              </main>
-              <SiteFooter />
+              </SiteLayoutChrome>
             </ToastProvider>
           </AuthProvider>
         </QueryProvider>

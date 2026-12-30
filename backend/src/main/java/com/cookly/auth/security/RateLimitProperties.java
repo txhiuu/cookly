@@ -290,6 +290,11 @@ public class RateLimitProperties {
         private PolicySpec mediaUploadUser = new PolicySpec(1, 10, 0.25, 1, 900, 0);
         private PolicySpec mediaUploadIp = new PolicySpec(1, 25, 0.5, 1, 900, 0);
 
+        private PolicySpec importPreviewUser = new PolicySpec(1, 5, 0.05, 1, 900, 0);
+        private PolicySpec importPreviewIp = new PolicySpec(1, 10, 0.1, 1, 900, 0);
+        private PolicySpec importConfirmUser = new PolicySpec(1, 5, 0.05, 1, 900, 0);
+        private PolicySpec importConfirmIp = new PolicySpec(1, 10, 0.1, 1, 900, 0);
+
         public PolicySpec getLoginIp() { return loginIp; }
         public void setLoginIp(PolicySpec v) { if (v != null) this.loginIp = v; }
         public PolicySpec getLoginIpEmail() { return loginIpEmail; }
@@ -344,6 +349,14 @@ public class RateLimitProperties {
         public void setMediaUploadUser(PolicySpec v) { if (v != null) this.mediaUploadUser = v; }
         public PolicySpec getMediaUploadIp() { return mediaUploadIp; }
         public void setMediaUploadIp(PolicySpec v) { if (v != null) this.mediaUploadIp = v; }
+        public PolicySpec getImportPreviewUser() { return importPreviewUser; }
+        public void setImportPreviewUser(PolicySpec v) { if (v != null) this.importPreviewUser = v; }
+        public PolicySpec getImportPreviewIp() { return importPreviewIp; }
+        public void setImportPreviewIp(PolicySpec v) { if (v != null) this.importPreviewIp = v; }
+        public PolicySpec getImportConfirmUser() { return importConfirmUser; }
+        public void setImportConfirmUser(PolicySpec v) { if (v != null) this.importConfirmUser = v; }
+        public PolicySpec getImportConfirmIp() { return importConfirmIp; }
+        public void setImportConfirmIp(PolicySpec v) { if (v != null) this.importConfirmIp = v; }
 
         public RateLimitPolicy toLoginIpPolicy() { return loginIp.toPolicy("LOGIN_IP", RateLimitOperation.LOGIN); }
         public RateLimitPolicy toLoginIpEmailPolicy() { return loginIpEmail.toPolicy("LOGIN_IP_EMAIL", RateLimitOperation.LOGIN); }
@@ -372,6 +385,10 @@ public class RateLimitProperties {
         public RateLimitPolicy toRecipeWriteIpPolicy() { return recipeWriteIp.toPolicy("RECIPE_WRITE_IP", RateLimitOperation.RECIPE_WRITE); }
         public RateLimitPolicy toMediaUploadUserPolicy() { return mediaUploadUser.toPolicy("MEDIA_UPLOAD_USER", RateLimitOperation.MEDIA_UPLOAD); }
         public RateLimitPolicy toMediaUploadIpPolicy() { return mediaUploadIp.toPolicy("MEDIA_UPLOAD_IP", RateLimitOperation.MEDIA_UPLOAD); }
+        public RateLimitPolicy toImportPreviewUserPolicy() { return importPreviewUser.toPolicy("IMPORT_PREVIEW_USER", RateLimitOperation.IMPORT_PREVIEW); }
+        public RateLimitPolicy toImportPreviewIpPolicy() { return importPreviewIp.toPolicy("IMPORT_PREVIEW_IP", RateLimitOperation.IMPORT_PREVIEW); }
+        public RateLimitPolicy toImportConfirmUserPolicy() { return importConfirmUser.toPolicy("IMPORT_CONFIRM_USER", RateLimitOperation.IMPORT_CONFIRM); }
+        public RateLimitPolicy toImportConfirmIpPolicy() { return importConfirmIp.toPolicy("IMPORT_CONFIRM_IP", RateLimitOperation.IMPORT_CONFIRM); }
 
         public void validateAll() {
             toLoginIpPolicy();
@@ -401,6 +418,10 @@ public class RateLimitProperties {
             toRecipeWriteIpPolicy();
             toMediaUploadUserPolicy();
             toMediaUploadIpPolicy();
+            toImportPreviewUserPolicy();
+            toImportPreviewIpPolicy();
+            toImportConfirmUserPolicy();
+            toImportConfirmIpPolicy();
         }
     }
 

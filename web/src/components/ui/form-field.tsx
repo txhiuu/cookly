@@ -11,6 +11,26 @@ export interface FormFieldProps {
   children: ReactNode;
 }
 
+export function getFormFieldDescribedBy(
+  htmlFor: string,
+  options: { hasError?: boolean; hasHint?: boolean; extraIds?: readonly (string | null | undefined)[] },
+): string | undefined {
+  const ids: string[] = [];
+  if (options.hasError) {
+    ids.push(`${htmlFor}-error`);
+  } else if (options.hasHint) {
+    ids.push(`${htmlFor}-hint`);
+  }
+  if (options.extraIds) {
+    for (const extra of options.extraIds) {
+      if (extra && extra.trim()) {
+        ids.push(extra.trim());
+      }
+    }
+  }
+  return ids.length > 0 ? ids.join(" ") : undefined;
+}
+
 export function FormField({
   label,
   htmlFor,

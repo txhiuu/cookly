@@ -1,5 +1,7 @@
 package com.cookly.ingredient.service;
 
+import com.cookly.ingredient.dto.IngredientDashboardStatistics;
+
 import com.cookly.common.exception.BadRequestException;
 import com.cookly.common.exception.DuplicateResourceException;
 import com.cookly.common.exception.ResourceNotFoundException;
@@ -333,6 +335,29 @@ public class IngredientServiceImpl implements IngredientService {
 
     @Override
     @Transactional(readOnly = true)
+    public Map<String, Ingredient> findNonDeletedByCodes(Collection<String> codes) {
+        if (codes == null || codes.isEmpty()) {
+            return Map.of();
+        }
+        Set<String> upperCodes = new LinkedHashSet<>();
+        for (String raw : codes) {
+            String normalized = NormalizationUtils.normalizeCode(raw);
+            if (normalized != null) {
+                upperCodes.add(normalized);
+            }
+        }
+        if (upperCodes.isEmpty()) {
+            return Map.of();
+        }
+        return ingredientRepository.findAllNonDeletedByUpperCodes(upperCodes).stream()
+                .collect(Collectors.toMap(
+                        ingredient -> ingredient.getCode().toUpperCase(Locale.ROOT),
+                        Function.identity()
+                ));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Map<UUID, Ingredient> findUsableByIds(Collection<UUID> ids) {
         if (ids == null || ids.isEmpty()) {
             return Map.of();
@@ -606,5 +631,17 @@ public class IngredientServiceImpl implements IngredientService {
             }
         }
         return List.copyOf(deduplicated.values());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public IngredientDashboardStatistics getAdminIngredientStatistics() {
+        IngredientRepository.IngredientAggregateCountsProjection counts =
+                ingredientRepository.fetchDashboardAggregateCounts();
+        return new IngredientDashboardStatistics(
+                counts.getTotalCount(),
+                counts.getActiveCount(),
+                counts.getInactiveCount()
+        );
     }
 }

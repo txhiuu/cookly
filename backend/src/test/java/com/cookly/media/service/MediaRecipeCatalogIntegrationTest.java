@@ -101,6 +101,11 @@ class MediaRecipeCatalogIntegrationTest {
     void cleanupTestData() {
         reset(mediaStorageProvider);
         transactionTemplate.executeWithoutResult(status -> {
+            com.cookly.support.TestModerationLogCleanupSupport.deleteLogsForRecipesAndActors(
+                    jdbcTemplate,
+                    createdRecipeIds,
+                    createdUserIds
+            );
             for (UUID recipeId : createdRecipeIds) {
                 jdbcTemplate.update("DELETE FROM recipe_tags WHERE recipe_id = ?", recipeId);
                 jdbcTemplate.update("DELETE FROM recipe_images WHERE recipe_id = ?", recipeId);
@@ -236,7 +241,7 @@ class MediaRecipeCatalogIntegrationTest {
         mockMvc.perform(put("/api/v1/recipes/{id}", recipeId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenA)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(recipeBody(category.id(), "Bun Bo Hue Rollback",
+                        .content(recipeUpdateBody(category.id(), "Bun Bo Hue Rollback", 0L,
                                 List.of(stepJson(1, "Simmer Broth", "Simmer bones thoroughly")),
                                 List.of(
                                         imgJson("COVER", null, coverPub, "https://evil.example/ignore.jpg", true, 0),
@@ -252,7 +257,7 @@ class MediaRecipeCatalogIntegrationTest {
         mockMvc.perform(put("/api/v1/recipes/{id}", recipeId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenA)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(recipeBody(category.id(), "Bun Bo Hue Updated",
+                        .content(recipeUpdateBody(category.id(), "Bun Bo Hue Updated", 0L,
                                 List.of(stepJson(1, "Simmer Broth", "Simmer longer")),
                                 List.of(
                                         imgJson("COVER", null, coverPub, "https://evil.example/still-forged.jpg", true, 0),
@@ -549,6 +554,30 @@ class MediaRecipeCatalogIntegrationTest {
                   "images": [%s]
                 }
                 """.formatted(title, categoryId, String.join(",", steps), String.join(",", images));
+    }
+
+    private String recipeUpdateBody(
+            UUID categoryId,
+            String title,
+            long version,
+            List<String> steps,
+            List<String> images
+    ) {
+        return """
+                {
+                  "title": "%s",
+                  "summary": "Integration test summary",
+                  "description": "Integration test description",
+                  "categoryId": "%s",
+                  "difficulty": "MEDIUM",
+                  "prepTimeMinutes": 10,
+                  "cookTimeMinutes": 20,
+                  "servings": 2,
+                  "version": %d,
+                  "cookingSteps": [%s],
+                  "images": [%s]
+                }
+                """.formatted(title, categoryId, version, String.join(",", steps), String.join(",", images));
     }
 
     private String stepJson(int stepNumber, String title, String instruction) {

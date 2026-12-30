@@ -1,5 +1,7 @@
 package com.cookly.category.repository;
 
+import org.springframework.data.jpa.repository.Query;
+
 import com.cookly.category.entity.Category;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
@@ -27,6 +29,9 @@ public interface CategoryRepository extends JpaRepository<Category, UUID>, JpaSp
     Optional<Category> findByIdAndActiveTrueAndDeletedAtIsNull(UUID id);
 
     Optional<Category> findByCodeIgnoreCaseAndActiveTrueAndDeletedAtIsNull(String code);
+
+    @Query("SELECT c FROM Category c WHERE LOWER(c.code) IN :lowerCodes AND c.deletedAt IS NULL")
+    List<Category> findAllNonDeletedByLowerCodes(@Param("lowerCodes") Collection<String> lowerCodes);
 
     Optional<Category> findBySlugIgnoreCaseAndActiveTrueAndDeletedAtIsNull(String slug);
 
@@ -62,4 +67,18 @@ public interface CategoryRepository extends JpaRepository<Category, UUID>, JpaSp
 
     @Query("SELECT DISTINCT c.imagePublicId FROM Category c WHERE c.imagePublicId IN :publicIds")
     Set<String> findReferencedImagePublicIds(@Param("publicIds") Collection<String> publicIds);
+
+    @Query(value = """
+            SELECT COUNT(*) FILTER (WHERE deleted_at IS NULL) AS "totalCount",
+                   COUNT(*) FILTER (WHERE deleted_at IS NULL AND is_active = TRUE) AS "activeCount",
+                   COUNT(*) FILTER (WHERE deleted_at IS NULL AND is_active = FALSE) AS "inactiveCount"
+            FROM categories
+            """, nativeQuery = true)
+    CategoryAggregateCountsProjection fetchDashboardAggregateCounts();
+
+    interface CategoryAggregateCountsProjection {
+        long getTotalCount();
+        long getActiveCount();
+        long getInactiveCount();
+    }
 }

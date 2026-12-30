@@ -40,11 +40,12 @@ public class CorsConfig {
                 "Authorization",
                 "Content-Type",
                 "Accept",
+                "If-Match",
                 "X-Requested-With",
                 "X-CSRF-TOKEN",
                 "X-Client-Platform"
         ));
-        config.setExposedHeaders(List.of("Retry-After"));
+        config.setExposedHeaders(List.of("Retry-After", "Content-Disposition", "ETag"));
         config.setAllowCredentials(true);
         config.setMaxAge(3600L);
 

@@ -62,7 +62,12 @@ class PostmanCollectionContractUnitTest {
                 for (JsonNode event : item.path("event")) {
                     if ("test".equals(event.path("listen").asString())) {
                         hasTestScript = true;
-                        assertThat(event.path("script").path("exec").size()).isGreaterThan(0);
+                        JsonNode execLines = event.path("script").path("exec");
+                        assertThat(execLines.size()).isGreaterThan(0);
+                        String joinedScript = execLines.toString();
+                        assertThat(joinedScript)
+                                .as("Postman request '%s' must assert json.errorCode rather than json.code", reqName)
+                                .doesNotContain("json.code");
                     }
                 }
                 assertThat(hasTestScript)
@@ -84,9 +89,11 @@ class PostmanCollectionContractUnitTest {
                 "10 – Recipes: User Authoring & Moderation",
                 "11 – Recipes: Public Discovery & Smart Search",
                 "12 – Recipes & Catalog: RBAC, Admin CRUD & Cleanup",
-                "13 – Media Upload & Staged Cleanup"
+                "13 – Media Upload & Staged Cleanup",
+                "14 – Admin Governance, Moderation Lifecycle & Users",
+                "15 – Admin Bulk ZIP/Excel Recipe Import"
         );
-        assertThat(requestCount).isGreaterThanOrEqualTo(57);
+        assertThat(requestCount).isGreaterThanOrEqualTo(92);
 
         assertThat(coveredOperations).contains(
                 "GET /api/v1/health",
@@ -158,11 +165,28 @@ class PostmanCollectionContractUnitTest {
                 "DELETE /api/v1/admin/recipes/{{recipeId}}",
                 "POST /api/v1/media/images",
                 "DELETE /api/v1/media/images/staged/{{mediaAssetId}}",
-                "DELETE /api/v1/media/images/staged/{{adminMediaAssetId}}"
+                "DELETE /api/v1/media/images/staged/{{adminMediaAssetId}}",
+                "GET /api/v1/admin/dashboard/summary",
+                "PATCH /api/v1/admin/recipes/{{recipeId}}/archive",
+                "PATCH /api/v1/admin/recipes/{{recipeId}}/unarchive",
+                "PATCH /api/v1/admin/recipes/{{recipeId}}/restore",
+                "GET /api/v1/admin/recipes/{{recipeId}}/moderation-logs",
+                "GET /api/v1/admin/users/{{targetUserId}}",
+                "PATCH /api/v1/admin/users/{{targetUserId}}/status",
+                "PUT /api/v1/admin/users/{{targetUserId}}/roles",
+                "GET /api/v1/admin/imports/template",
+                "POST /api/v1/admin/imports/preview",
+                "GET /api/v1/admin/imports",
+                "GET /api/v1/admin/imports/{{batchId}}",
+                "POST /api/v1/admin/imports/{{batchId}}/confirm",
+                "DELETE /api/v1/admin/imports/{{batchId}}"
         );
 
         JsonNode mediaFolder = updatedCollection.path("item").get(12);
         assertThat(mediaFolder.path("item").get(0).path("request").path("body").path("mode").asString())
+                .isEqualTo("formdata");
+        JsonNode importFolder = updatedCollection.path("item").get(14);
+        assertThat(importFolder.path("item").get(1).path("request").path("body").path("mode").asString())
                 .isEqualTo("formdata");
 
         JsonNode env = objectMapper.readTree(Files.readString(envPath));
@@ -172,6 +196,7 @@ class PostmanCollectionContractUnitTest {
                 "passwordResetToken", "googleIdToken", "adminEmail",
                 "adminPassword", "userAccessToken", "adminAccessToken",
                 "categoryId", "ingredientId", "recipeId", "recipeSlug",
+                "recipeEtag", "recipeVersion", "targetUserId", "adminVersion", "batchId",
                 "mediaAssetId", "mediaPublicId", "mediaImageUrl",
                 "adminMediaAssetId", "adminMediaPublicId", "adminMediaImageUrl"
         );

@@ -105,7 +105,7 @@ Bên trong `backend/`, mã nguồn được phân chia theo **Domain Module** (P
 | :--- | :--- | :--- |
 | `common` | Base audit entity, standard API response, exception handler, pagination, security context helper, utilities | Không phụ thuộc domain module khác |
 | `auth` | Đăng ký, đăng nhập, phát hành/thu hồi JWT Access & Refresh Token, cấu hình Spring Security | `user`, `common` |
-| `user` | Hồ sơ người dùng, quản lý tài khoản, thiết bị nhận push notification | `media`, `common` |
+| `user` | Hồ sơ người dùng, quản lý tài khoản (`V1` + `V4 auth_version` + `V11 admin_version`), thiết bị nhận push notification | `media`, `common` |
 | `category` | Quản lý danh mục món ăn phẳng (`code`, `name`, `slug`, `sort_order`, `is_active`, xóa mềm `deleted_at`), gắn/nhả ảnh `CATEGORY_IMAGE` & `MediaAssetReferenceChecker` | `media`, `common` |
 | `ingredient` | Từ điển nguyên liệu chuẩn hóa (`code`, `normalized_name` + `pg_trgm`, `ingredient_group`, `allowed_units` JSONB), gắn/nhả ảnh `INGREDIENT_IMAGE` & `MediaAssetReferenceChecker` | `media`, `common` |
 | `recipe` | Quản lý công thức, nhãn `tags` (`recipe_tags`), nguyên liệu theo công thức, các bước nấu, hình ảnh, thông tin dinh dưỡng, Search & Smart Ingredient Search, gắn/nhả ảnh `RECIPE_IMAGE` & `MediaAssetReferenceChecker` | `category`, `ingredient`, `user`, `media`, `common` |
@@ -113,8 +113,8 @@ Bên trong `backend/`, mã nguồn được phân chia theo **Domain Module** (P
 | `community` | Bài đăng cộng đồng chia sẻ thành phẩm nấu nướng, thích/bình luận bài cộng đồng | `recipe`, `user`, `media`, `notification`, `common` |
 | `planner` | Meal Planner theo ngày/tuần và tổng hợp Shopping List | `recipe`, `ingredient`, `user`, `common` |
 | `notification` | Lưu thông báo trong ứng dụng và điều phối gửi Expo Push Notification | `user`, `common` |
-| `admin` | Dashboard tổng hợp số liệu, quản trị user, kiểm duyệt nội dung (`Content Moderation`), lịch sử duyệt công thức | `user`, `recipe`, `interaction`, `community`, `notification`, `common` |
-| `recipeimport` | Đọc gói ZIP, parse Excel 4 sheet, đối chiếu ảnh, phát hiện trùng `recipe_code`, preview, confirm import & audit log | `recipe`, `category`, `ingredient`, `media`, `user`, `common` |
+| `admin` | Dashboard tổng hợp số liệu (`AdminDashboardController`), quản trị user & RBAC kèm khóa lạc quan `adminVersion` (`AdminUserController`), kiểm duyệt báo cáo (*Batch 05*) | `user`, `recipe`, `category`, `ingredient`, `media`, `common` |
+| `recipeimport` | Đọc gói ZIP an toàn, parse Excel 4 sheet (`poi-ooxml`), kiểm tra ảnh cục bộ pha Preview, confirm lease fencing (`confirm_attempt_id`), upload media ngoài DB tx, upsert recipe `DRAFT`/`PENDING_REVIEW` & dọn dẹp staging (`V9`–`V10`) | `recipe`, `category`, `ingredient`, `media`, `user`, `common` |
 | `media` | Kiểm định ảnh (`JPEG`/`PNG`/`static WebP`, gỡ metadata EXIF/GPS/IPTC/XMP), Adapter Cloudinary API, vòng đời `media_assets` (`V6`), `MediaAssetReferenceChecker` SPI, `MediaAssetBindingService` (`MANDATORY`), `AFTER_COMMIT` wakeup & cleanup scheduler đa instance | `common` |
 
 ### Quy tắc ranh giới giữa các Module
@@ -130,9 +130,9 @@ Bên trong `backend/`, mã nguồn được phân chia theo **Domain Module** (P
 1. Client (`web/` hoặc `mobile/`) gửi thông tin đăng nhập tới `/api/v1/auth/login`.
 2. `auth` module xác thực mật khẩu (BCrypt), kiểm tra trạng thái tài khoản (`ACTIVE`), phát hành cặp **JWT Access Token** (thời hạn ngắn) và **Refresh Token** (thời hạn dài, lưu hash/record trong PostgreSQL để hỗ trợ thu hồi/rotation).
 3. Lưu trữ phía Client:
-   - **Web:** Axios interceptor gắn Access Token vào header `Authorization: Bearer <token>` (hoặc quản lý qua phiên an toàn phía web client/cookie strategy thống nhất ở Batch 02–03) và tự động gọi `/api/v1/auth/refresh` khi nhận HTTP `401`.
-   - **Mobile:** Lưu token bằng **Expo SecureStore** (mã hóa cấp hệ điều hành iOS Keychain / Android Keystore) và tự động refresh qua Axios interceptor.
-4. Backend `JwtAuthenticationFilter` giải mã token, nạp `SecurityContext` kèm role (`USER` hoặc `ADMIN`). Người dùng chưa đăng nhập mang quyền `GUEST` và chỉ truy cập được các endpoint public (như đọc công thức `PUBLISHED`).
+   - **Web:** Lưu `accessToken` và `csrfToken` **hoàn toàn trong bộ nhớ JS** (`token-store.ts`), tuyệt đối không dùng `localStorage`/`sessionStorage`/`document.cookie`. Axios interceptor (`api-client.ts`, `withCredentials: true`) gắn `Authorization: Bearer <token>`, tự động bootstrap `GET /api/v1/auth/csrf` (`PRE_AUTH` vs `AUTH_SESSION`) và gửi `X-CSRF-TOKEN`, đồng thời điều phối Single-Flight Refresh & đồng bộ đa tab an toàn qua Web Locks API / BroadcastChannel lease kèm dọn cache `queryClient.clear()` khi đổi tài khoản (`ADR-033`).
+   - **Mobile:** Lưu token bằng **Expo SecureStore** (mã hóa cấp hệ điều hành iOS Keychain / Android Keystore) và tự động refresh qua Axios interceptor (`Batch 07`).
+4. Backend `JwtAuthenticationFilter` giải mã token, kiểm `auth_version` đối chiếu PostgreSQL, nạp `SecurityContext` kèm role (`USER` hoặc `ADMIN`). Người dùng chưa đăng nhập mang quyền `GUEST` và chỉ truy cập được các endpoint public (như đọc công thức `PUBLISHED`).
 
 ### 5.2. Luồng Khám phá công thức & Smart Ingredient Search
 1. Người dùng (`GUEST` hoặc `USER`) mở Website hoặc Mobile App để xem danh sách hoặc lọc món ăn.
@@ -172,7 +172,7 @@ sequenceDiagram
     ImportAPI->>DB: Cap nhat status = PUBLISHED
 ```
 
-> **Cam kết an toàn dữ liệu:** Không một công thức nào từ gói Import được tự động chuyển sang `PUBLISHED`. Nếu bất kỳ bước xác thực cấu trúc hoặc upload ảnh gặp lỗi nghiêm trọng ở pha Confirm, giao dịch cơ sở dữ liệu sẽ rollback nhất quán.
+> **Cam kết an toàn dữ liệu & Concurrency:** Không một công thức nào từ gói Import được tự động chuyển sang `PUBLISHED`. Pha Preview tạo `PREVIEWED` hoặc `PREVIEW_FAILED` (`V10`) mà không upload Cloudinary; pha Confirm giành fencing lock (`confirm_attempt_id`), upload media ngoài giao dịch PostgreSQL (`503 MEDIA_STORAGE_DISABLED` nếu có ảnh mà `APP_MEDIA_ENABLED=false`), commit atomically kèm `IMPORT_CREATE`/`IMPORT_UPDATE` logs bất biến (`V7`–`V8`), và tự động thu hồi media đã stage nếu commit lỗi (`ADR-035`). Ngoài luồng Import, mọi thao tác duyệt/từ chối trên Admin Moderation bắt buộc khớp strong `ETag`/`If-Match` (`428`/`412`, `ADR-034`) và mọi cập nhật User status/role bắt buộc khớp `expectedAdminVersion` (`409 USER_VERSION_CONFLICT`, `ADR-036`).
 
 ### 5.5. Luồng Meal Planner → Shopping List
 1. Người dùng thêm công thức vào lịch bữa ăn theo ngày và buổi (`BREAKFAST`, `LUNCH`, `DINNER`, `SNACK`) kèm số khẩu phần mong muốn (`servings`).

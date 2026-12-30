@@ -93,7 +93,9 @@ public class OpenApiConfig {
             "PUT /api/v1/recipes/{id}",
             "POST /api/v1/recipes/{id}/submit-review",
             "DELETE /api/v1/recipes/{id}",
-            "POST /api/v1/media/images"
+            "POST /api/v1/media/images",
+            "POST /api/v1/admin/imports/preview",
+            "POST /api/v1/admin/imports/{batchId}/confirm"
     );
 
     @Bean

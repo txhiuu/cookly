@@ -52,13 +52,27 @@ export type StatusKind =
   | "PENDING_REVIEW"
   | "DRAFT"
   | "REJECTED"
+  | "ARCHIVED"
+  | "ACTIVE"
+  | "LOCKED"
+  | "DISABLED"
   | "EASY"
   | "MEDIUM"
   | "HARD"
   | "SUCCESS"
   | "WARNING"
   | "ERROR"
-  | "INFO";
+  | "INFO"
+  | "PREVIEWED"
+  | "PREVIEW_FAILED"
+  | "CONFIRMING"
+  | "COMPLETED"
+  | "FAILED"
+  | "CANCELLED"
+  | "EXPIRED"
+  | "VALID"
+  | "INVALID"
+  | "APPLIED";
 
 const STATUS_META: Record<StatusKind, { variant: BadgeVariant; label: string }> =
   {
@@ -66,6 +80,10 @@ const STATUS_META: Record<StatusKind, { variant: BadgeVariant; label: string }> 
     PENDING_REVIEW: { variant: "butter", label: "Chờ duyệt" },
     DRAFT: { variant: "neutral", label: "Bản nháp" },
     REJECTED: { variant: "danger", label: "Từ chối" },
+    ARCHIVED: { variant: "outline", label: "Đã lưu trữ" },
+    ACTIVE: { variant: "sage", label: "Hoạt động" },
+    LOCKED: { variant: "butter", label: "Đã khóa" },
+    DISABLED: { variant: "danger", label: "Vô hiệu hóa" },
     EASY: { variant: "sage", label: "Dễ" },
     MEDIUM: { variant: "butter", label: "Trung bình" },
     HARD: { variant: "terracotta", label: "Nâng cao" },
@@ -73,6 +91,16 @@ const STATUS_META: Record<StatusKind, { variant: BadgeVariant; label: string }> 
     WARNING: { variant: "butter", label: "Lưu ý" },
     ERROR: { variant: "danger", label: "Lỗi" },
     INFO: { variant: "outline", label: "Thông tin" },
+    PREVIEWED: { variant: "butter", label: "Đã kiểm tra" },
+    PREVIEW_FAILED: { variant: "danger", label: "Lỗi kiểm tra" },
+    CONFIRMING: { variant: "terracotta", label: "Đang import" },
+    COMPLETED: { variant: "sage", label: "Hoàn tất" },
+    FAILED: { variant: "danger", label: "Thất bại" },
+    CANCELLED: { variant: "outline", label: "Đã hủy" },
+    EXPIRED: { variant: "neutral", label: "Hết hạn" },
+    VALID: { variant: "sage", label: "Hợp lệ" },
+    INVALID: { variant: "danger", label: "Có lỗi" },
+    APPLIED: { variant: "sage", label: "Đã áp dụng" },
   };
 
 export interface StatusBadgeProps

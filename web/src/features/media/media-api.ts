@@ -255,9 +255,13 @@ export function isTrustedUploadedImageUrl(url: string): boolean {
 /**
  * Uploads a single validated image into durable `STAGED` storage via `POST /api/v1/media/images`.
  */
-export async function uploadRecipeImageToStaging(
+export async function uploadImageToStaging(
   file: File,
-  options?: { signal?: AbortSignal },
+  scope: MediaAssetScope,
+  options?: {
+    signal?: AbortSignal;
+    onUploadProgress?: (progressPercent: number) => void;
+  },
 ): Promise<MediaUploadResponse> {
   const precheck = await validateMediaFileBeforeUpload(file);
   if (!precheck.ok) {
@@ -270,7 +274,7 @@ export async function uploadRecipeImageToStaging(
 
   const formData = new FormData();
   formData.append("file", file);
-  formData.append("scope", "RECIPE_IMAGE");
+  formData.append("scope", scope);
 
   const response = await apiClient.post<ApiResponse<MediaUploadResponse>>(
     "/media/images",
@@ -278,6 +282,23 @@ export async function uploadRecipeImageToStaging(
     {
       timeout: 30_000,
       signal: options?.signal,
+      onUploadProgress: options?.onUploadProgress
+        ? (progressEvent) => {
+            if (
+              typeof progressEvent.total === "number" &&
+              progressEvent.total > 0
+            ) {
+              const percent = Math.min(
+                100,
+                Math.max(
+                  0,
+                  Math.round((progressEvent.loaded / progressEvent.total) * 100),
+                ),
+              );
+              options.onUploadProgress?.(percent);
+            }
+          }
+        : undefined,
     },
   );
 
@@ -287,7 +308,7 @@ export async function uploadRecipeImageToStaging(
     !UUID_PATTERN.test(uploaded.assetId) ||
     !uploaded.publicId?.trim() ||
     !isTrustedUploadedImageUrl(uploaded.imageUrl) ||
-    uploaded.scope !== "RECIPE_IMAGE" ||
+    uploaded.scope !== scope ||
     uploaded.status !== "STAGED"
   ) {
     throw new ApiError({
@@ -301,11 +322,35 @@ export async function uploadRecipeImageToStaging(
   return uploaded;
 }
 
+export async function uploadRecipeImageToStaging(
+  file: File,
+  options?: {
+    signal?: AbortSignal;
+    onUploadProgress?: (progressPercent: number) => void;
+  },
+): Promise<MediaUploadResponse> {
+  return uploadImageToStaging(file, "RECIPE_IMAGE", options);
+}
+
+export async function uploadCategoryImageToStaging(
+  file: File,
+  options?: { signal?: AbortSignal },
+): Promise<MediaUploadResponse> {
+  return uploadImageToStaging(file, "CATEGORY_IMAGE", options);
+}
+
+export async function uploadIngredientImageToStaging(
+  file: File,
+  options?: { signal?: AbortSignal },
+): Promise<MediaUploadResponse> {
+  return uploadImageToStaging(file, "INGREDIENT_IMAGE", options);
+}
+
 /**
  * Discards an unattached `STAGED` asset owned by the current authenticated user
- * via `DELETE /api/v1/media/images/staged/{assetId}`.
+ * (or any unattached `STAGED` asset for ADMIN) via `DELETE /api/v1/media/images/staged/{assetId}`.
  */
-export async function discardStagedRecipeImage(assetId: string): Promise<void> {
+export async function discardStagedMediaImage(assetId: string): Promise<void> {
   if (!UUID_PATTERN.test(assetId)) {
     throw new ApiError({
       status: 400,
@@ -317,4 +362,8 @@ export async function discardStagedRecipeImage(assetId: string): Promise<void> {
   await apiClient.delete<ApiResponse<void>>(
     `/media/images/staged/${encodeURIComponent(assetId)}`,
   );
+}
+
+export async function discardStagedRecipeImage(assetId: string): Promise<void> {
+  return discardStagedMediaImage(assetId);
 }

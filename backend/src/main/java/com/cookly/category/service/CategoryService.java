@@ -1,5 +1,7 @@
 package com.cookly.category.service;
 
+import com.cookly.category.dto.CategoryDashboardStatistics;
+
 import com.cookly.category.dto.CategoryResponse;
 import com.cookly.category.dto.CategorySummaryResponse;
 import com.cookly.category.dto.CreateCategoryRequest;
@@ -8,6 +10,8 @@ import com.cookly.category.entity.Category;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
+import java.util.Collection;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -50,4 +54,11 @@ public interface CategoryService {
      * Inter-module boundary lookup for Recipe Excel Import (Batch 04) by canonical {@code category_code}.
      */
     Category requireUsableCategoryByCode(String code);
+
+    /**
+     * Batch inter-module lookup for non-deleted categories keyed by uppercase canonical {@code code}.
+     */
+    Map<String, Category> findNonDeletedByCodes(Collection<String> codes);
+
+    CategoryDashboardStatistics getAdminCategoryStatistics();
 }

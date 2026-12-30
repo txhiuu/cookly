@@ -65,7 +65,10 @@ class UserValidationTest {
                 .map(RecordComponent::getName)
                 .collect(java.util.stream.Collectors.toSet());
 
-        assertThat(userResponseFields).doesNotContain("passwordHash", "password", "rawPassword", "deletedAt");
-        assertThat(summaryResponseFields).doesNotContain("passwordHash", "password", "email", "deletedAt");
+        assertThat(userResponseFields)
+                .contains("adminVersion")
+                .doesNotContain("passwordHash", "password", "rawPassword", "deletedAt", "authVersion", "refreshToken", "tokenHash");
+        assertThat(summaryResponseFields)
+                .doesNotContain("passwordHash", "password", "email", "deletedAt", "authVersion", "refreshToken", "tokenHash");
     }
 }

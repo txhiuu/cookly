@@ -38,3 +38,7 @@ app:
       # Avoid background scheduler interference in unrelated test contexts; lifecycle tests invoke/enable explicitly.
       enabled: false
       trigger-after-commit: false
+  import:
+    staging-dir: ${APP_IMPORT_STAGING_DIR:${java.io.tmpdir}/cookly/test-import-staging}
+    cleanup:
+      enabled: false

@@ -92,6 +92,11 @@ class MediaReferenceCheckerIntegrationTest {
         boolean prevCleanup = mediaProperties.getCleanup().isEnabled();
         mediaProperties.getCleanup().setEnabled(prevCleanup);
         transactionTemplate.executeWithoutResult(status -> {
+            com.cookly.support.TestModerationLogCleanupSupport.deleteLogsForRecipesAndActors(
+                    jdbcTemplate,
+                    createdRecipeIds,
+                    createdUserIds
+            );
             for (UUID recipeId : createdRecipeIds) {
                 jdbcTemplate.update("DELETE FROM recipe_images WHERE recipe_id = ?", recipeId);
                 jdbcTemplate.update("DELETE FROM recipes WHERE id = ?", recipeId);

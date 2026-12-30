@@ -1,5 +1,7 @@
 package com.cookly.category.service;
 
+import com.cookly.category.dto.CategoryDashboardStatistics;
+
 import com.cookly.category.dto.CategoryResponse;
 import com.cookly.category.dto.CategorySummaryResponse;
 import com.cookly.category.dto.CreateCategoryRequest;
@@ -26,12 +28,18 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 @Service
 public class CategoryServiceImpl implements CategoryService {
@@ -296,6 +304,31 @@ public class CategoryServiceImpl implements CategoryService {
         return category;
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, Category> findNonDeletedByCodes(Collection<String> codes) {
+        if (codes == null || codes.isEmpty()) {
+            return Map.of();
+        }
+        Set<String> lowerCodes = new LinkedHashSet<>();
+        for (String raw : codes) {
+            String normalized = NormalizationUtils.normalizeCode(raw);
+            if (normalized != null) {
+                lowerCodes.add(normalized.toLowerCase(Locale.ROOT));
+            }
+        }
+        if (lowerCodes.isEmpty()) {
+            return Map.of();
+        }
+        return categoryRepository.findAllNonDeletedByLowerCodes(lowerCodes).stream()
+                .collect(Collectors.toMap(
+                        category -> category.getCode().toUpperCase(Locale.ROOT),
+                        Function.identity(),
+                        (first, second) -> first,
+                        LinkedHashMap::new
+                ));
+    }
+
     private Category findNonDeletedOrThrow(UUID categoryId) {
         if (categoryId == null) {
             throw new BadRequestException("Category ID must not be null");
@@ -425,5 +458,16 @@ public class CategoryServiceImpl implements CategoryService {
 
     private Pageable normalizePageable(Pageable pageable, Sort defaultSort) {
         return PaginationUtils.normalizePageable(pageable, defaultSort, ALLOWED_SORT_FIELDS, "category");
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public CategoryDashboardStatistics getAdminCategoryStatistics() {
+        CategoryRepository.CategoryAggregateCountsProjection counts = categoryRepository.fetchDashboardAggregateCounts();
+        return new CategoryDashboardStatistics(
+                counts.getTotalCount(),
+                counts.getActiveCount(),
+                counts.getInactiveCount()
+        );
     }
 }

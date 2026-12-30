@@ -126,6 +126,11 @@ class TagAndReferenceIntegrityIntegrationTest {
     @AfterEach
     void cleanupTestData() {
         transactionTemplate.executeWithoutResult(status -> {
+            com.cookly.support.TestModerationLogCleanupSupport.deleteLogsForRecipesAndActors(
+                    jdbcTemplate,
+                    createdRecipeIds,
+                    createdUserIds
+            );
             if (!createdRecipeIds.isEmpty()) {
                 for (UUID recipeId : createdRecipeIds) {
                     jdbcTemplate.update("DELETE FROM recipe_tags WHERE recipe_id = ?", recipeId);

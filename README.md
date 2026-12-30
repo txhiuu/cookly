@@ -8,9 +8,13 @@
 
 ## 1. Trạng thái hiện tại
 
-- **Batch đã hoàn thành:** `BATCH 01 – Project Foundation & System Design` (`COMPLETED`), `BATCH 02 – Backend Foundation & Recipe Core` (`COMPLETED` — Đã nghiệm thu toàn bộ **`WP01`–`WP08`** với `373/373` tests PASS across `90` Surefire XML reports)
-- **Batch tiếp theo:** `BATCH 03 – Web Frontend – Core Platform` (`NOT_STARTED` — chờ phê duyệt khởi động)
-- **Batch 03 – 09:** `NOT_STARTED`
+- **Batch đã hoàn thành:**
+  - `BATCH 01 – Project Foundation & System Design` (`COMPLETED`)
+  - `BATCH 02 – Backend Foundation & Recipe Core` (`COMPLETED` — `WP01`–`WP08`, commit `5cfe782`)
+  - `BATCH 03 – Web Frontend Core Platform` (`COMPLETED` — `WP03-A`–`WP03-H`, commit `35aa96c`)
+  - `BATCH 04 – Admin Dashboard & Excel Import` (`COMPLETED` — `WP04-A`–`WP04-G`, `426/426` Backend tests across `106` XMLs, `254/254` Frontend Vitest tests across `53` files, Flyway `V1`–`V11`; sẵn sàng cho `1` consolidated Git commit/push sau nghiệm thu `WP04-G`)
+- **Batch tiếp theo:** `BATCH 05 – Web Advanced Features` (`NOT_STARTED` — chờ sau consolidated commit Batch 04)
+- **Batch 05 – 09:** `NOT_STARTED`
 - Xem bảng theo dõi chi tiết tại [IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
 
 ---
@@ -36,9 +40,9 @@ cookly/
 
 | Thành phần | Công nghệ & Phiên bản đã lựa chọn (Batch 01 Step 2) |
 | :--- | :--- |
-| **Web Frontend** | Node.js `v24.14.0` (LTS), npm `11.21.0`, Next.js `16.5.3` (App Router), React `19.3.1`, TypeScript `^5`, Tailwind CSS `4.3.3`, TanStack Query `^5.108.9`, Axios `^1.22.0` *(React Hook Form & Zod sẽ bổ sung từ Batch 03)* |
+| **Web Frontend** | Node.js `v24.14.0` (LTS), npm `11.21.0`, Next.js `16.5.3` (App Router, Turbopack), React `19.3.1`, TypeScript `^5`, Tailwind CSS `4.3.3`, TanStack Query `^5.108.9`, Axios `^1.22.0`, React Hook Form `^7.94.0`, Zod `^4.6.7`, Lucide React `^1.96.0`, Vitest `^4.1.12` |
 | **Mobile App** | React Native, Expo, TypeScript, Expo Router, Zustand, TanStack Query, Axios, React Hook Form, Zod, Expo Notifications, Expo SecureStore *(chỉ scaffold ở Batch 07)* |
-| **Backend** | Java `21.0.11 LTS`, Spring Boot `4.2.1`, Spring Security, Spring Data JPA, Hibernate, Bean Validation, Flyway (`spring-boot-starter-flyway`), Spring Boot Actuator, Maven `3.9.11`, Springdoc OpenAPI `3.3.0` *(JWT Authentication triển khai ở Batch 02)* |
+| **Backend** | Java `21.0.11 LTS`, Spring Boot `4.2.1`, Spring Security, Spring Data JPA, Hibernate, Bean Validation, Flyway (`spring-boot-starter-flyway`), Spring Boot Actuator, Apache POI `poi-ooxml 6.0.1`, Cloudinary HTTP5 `2.8.0`, TwelveMonkeys `imageio-webp 3.15.3`, Maven `3.9.11`, Springdoc OpenAPI `3.3.0` |
 | **Database & Hạ tầng** | PostgreSQL `18-alpine` (Docker Compose), Cloudinary *(tích hợp ở Batch 02)*, Git `2.53.0`, GitHub, Postman, JUnit, Mockito |
 
 ---
@@ -115,4 +119,4 @@ npm run build
 | [DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) | Nhận diện thương hiệu COOKLY, bảng màu, typography, spacing và định hướng UI/UX Web & Mobile |
 | [IMPORT_TEMPLATE_GUIDE.md](docs/IMPORT_TEMPLATE_GUIDE.md) | Đặc tả hệ thống Import công thức hàng loạt bằng gói ZIP + Excel 4 sheet & quy trình duyệt |
 | [ARCHITECTURE_DECISIONS.md](docs/ARCHITECTURE_DECISIONS.md) | Các quyết định kiến trúc (ADRs) đã thống nhất và lý do lựa chọn |
-| [Postman Backend API Collection](docs/postman/README.md) | Bộ Postman Collection 13 thư mục (Auth, Catalog, 15 Recipe APIs & Media Upload/Staged Cleanup) & Environment phi-secret |
+| [Postman Backend API Collection](docs/postman/README.md) | Bộ Postman Collection **15 thư mục (`94` requests)** (Auth, Catalog, Recipes + `If-Match`/`version`, Media, Admin Governance & User Concurrency, Bulk ZIP/Excel Import) & Environment phi-secret |

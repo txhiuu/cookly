@@ -475,3 +475,52 @@ Tài liệu này lưu trữ các **Architecture Decision Records (ADRs)** đã �
      - `springdoc.api-docs.enabled: ${SPRINGDOC_API_DOCS_ENABLED:false}` và `springdoc.swagger-ui.enabled: ${SPRINGDOC_SWAGGER_UI_ENABLED:false}` — tắt Swagger UI & OpenAPI JSON mặc định trên Production.
      - `app.cors.allowed-origins: ${CORS_ALLOWED_ORIGINS:}` — từ chối mọi CORS cross-origin mặc định (`List.of()`) thay vì cho phép `http://localhost:3000`.
 - **Hệ quả:** Khởi chạy `prod`/`production` mà thiếu cấu hình PostgreSQL sẽ thất bại ngay khi nạp cấu hình (`PlaceholderResolutionException`) thay vì nối nhầm DB local; Swagger UI/OpenAPI và CORS localhost mặc định được đóng chặt trên Production; `dev` và `test` vẫn giữ nguyên hành vi offline trước đó.
+
+---
+
+## ADR-033: Web Authentication Client Memory-Only Token Storage, Dual CSRF & Cross-Tab Single-Flight Sync (Batch 03 / WP03-B2)
+
+- **Trạng thái:** Đã chốt (Accepted)
+- **Bối cảnh:** Khi triển khai Next.js 16 Frontend (`web/`) kết nối chung Backend Spring Boot JWT + Cookie + CSRF, cần ngăn XSS đánh cắp token từ Web Storage và đồng bộ hóa phiên đăng nhập/đăng xuất/refresh giữa nhiều tab trình duyệt mà không tạo refresh-reuse race condition (`401 REFRESH_REUSE_DETECTED`).
+- **Quyết định:**
+  1. Lưu `accessToken` và `csrfToken` **hoàn toàn trong bộ nhớ JS** (`web/src/features/auth/token-store.ts`), tuyệt đối không ghi vào `localStorage`, `sessionStorage` hay non-HttpOnly `document.cookie`.
+  2. Tách rõ `PRE_AUTH` vs `AUTH_SESSION` CSRF bootstrap & header `X-CSRF-TOKEN` trên Axios client (`api-client.ts`) với `withCredentials: true`.
+  3. Dùng Single-Flight Refresh Queue + điều phối liên-tab (`navigator.locks` Web Locks API với fallback BroadcastChannel lease an toàn) kèm sự kiện `SESSION_CHANGED`, `SESSION_REFRESHED` (kiểm tra `userId` khớp hay lệch để dọn sạch `queryClient.clear()`) và `SESSION_CLEARED`.
+- **Hệ quả:** Giữ nguyên kiến trúc Backend `WP04`, loại bỏ rò rỉ cache TanStack Query khi chuyển tài khoản giữa các tab và chống race rotation khi nhiều request `401` hoặc nhiều tab cùng refresh.
+
+---
+
+## ADR-034: Recipe Archive Lifecycle (`V7`), Database-Level `moderation_logs` Immutability (`V8`) & Conditional Strong ETag Moderation (`WP04-B` / `WP04-E1A`)
+
+- **Trạng thái:** Đã chốt (Accepted)
+- **Bối cảnh:** Batch 04 cần bổ sung trạng thái `ARCHIVED`, khôi phục recipe xóa mềm, nhật ký kiểm duyệt không thể sửa/xóa, và bảo vệ chống kiểm duyệt ghi đè song song (stale publish/reject) giữa hai tab Admin tách biệt với lỗi `409 RECIPE_VERSION_CONFLICT` của Recipe Editor `PUT`.
+- **Quyết định:**
+  1. **`V7` & `V8` Moderation Immutability:** Mở rộng `recipes.status` thêm `'ARCHIVED'`, thêm `recipes.archived_at` và `@Version recipes.version`; tạo bảng append-only `moderation_logs` (`CREATE`, `SUBMIT_REVIEW`, `EDIT`, `PUBLISH`, `REJECT`, `ARCHIVE`, `UNARCHIVE`, `RESTORE`, `SOFT_DELETE`, `IMPORT_CREATE`, `IMPORT_UPDATE`) và gia cố ở `V8` bằng `fk_moderation_logs_recipe ON DELETE RESTRICT` cùng trigger `trg_moderation_logs_immutable` (`BEFORE UPDATE OR DELETE`, ném `ERRCODE '55000'`).
+  2. **Strong `ETag` + `If-Match` cho Publish/Reject (`WP04-E1A`):** `GET /api/v1/admin/recipes/{id}`, `POST /api/v1/admin/recipes`, `PUT /api/v1/admin/recipes/{id}`, `PATCH /publish`, `PATCH /reject` trả header strong `ETag` (`"rcp-<32hex>"` dẫn xuất SHA-256 trên `id:version:status` qua `RecipeEtagSupport`); CORS expose `ETag` và cho phép request header `If-Match`.
+  3. **Strict Precondition Enforcement (`428` / `400` / `412`):** `PATCH /{id}/publish` & `/{id}/reject` từ chối thiếu/rỗng `If-Match` (`428 PRECONDITION_REQUIRED`), từ chối header yếu `W/`, wildcard `*`, đa header hoặc sai cú pháp (`400 INVALID_IF_MATCH` — tuân thủ ngữ pháp RFC 9110 cho opaque-tag rỗng `""` trả `412`), và trả `412 PRECONDITION_FAILED` khi `ETag` cũ không khớp trạng thái DB dưới khóa giao dịch. Frontend `Moderation` giữ nguyên bối cảnh/lý do từ chối và buộc Moderator tải lại state + `ETag` mới trước khi xác nhận lại.
+- **Hệ quả:** Lịch sử kiểm duyệt được bảo vệ ở tầng PostgreSQL bất chấp lỗi tầng ứng dụng; thao tác duyệt/từ chối song song an toàn tuyệt đối mà không làm hỏng hợp đồng `409 RECIPE_VERSION_CONFLICT` của `PUT`.
+
+---
+
+## ADR-035: Bulk ZIP/Excel 4-Sheet Import Engine (`V9`–`V10`), Staged Isolation, Confirm Lease Fencing & Production Storage Guards (`WP04-C` / `WP04-C-R1`)
+
+- **Trạng thái:** Đã chốt (Accepted)
+- **Bối cảnh:** Cho phép Admin import hàng loạt công thức từ `cookly_recipes_import.zip` (4 sheets `Recipes`, `Ingredients`, `CookingSteps`, `RecipeImages` + thư mục `images/`) mà không khóa kết nối DB khi upload ảnh, không để lọt ZIP bomb/XXE/formula/CSV injection, và chống chạy đè Confirm trên cụm nhiều instance.
+- **Quyết định:**
+  1. **Tách Pha Preview vs Confirm:** Pha 1 (`POST /preview`) giải nén an toàn qua `SecureZipImportExtractor` (chặn traversal, symlink, path depth, compressed/expanded/entry ratio bounds), parse OOXML `poi-ooxml:6.0.1` (`StrictWorkbookParser` khóa XXE & công thức), kiểm tra raster local qua `ImageValidationService` **không upload Cloudinary**, phân loại `CREATE`/`UPDATE`/`ERROR` và lưu vào `import_batches` (`PREVIEWED` hoặc `PREVIEW_FAILED` tại `V10`) + `import_batch_items` (`action` tách biệt `status` kèm partial unique index `WHERE action <> 'ERROR' AND recipe_code IS NOT NULL`).
+  2. **Confirm Lease Fencing & Non-Transactional Upload (`WP04-C-R1`):** Pha 2 (`POST /{batchId}/confirm`) dùng `confirm_attempt_id` (`UUID`) kèm lease TTL (`confirm_lease_expires_at`) bảo vệ Confirm đa luồng/đa instance; upload ảnh qua `MediaService` ngoài DB transaction (fail-closed `503 MEDIA_STORAGE_DISABLED` nếu có ảnh khi `APP_MEDIA_ENABLED=false`), rồi mới commit transaction PostgreSQL tạo/cập nhật công thức ở `DRAFT` hoặc `PENDING_REVIEW` (tuyệt đối không tự `PUBLISHED`) kèm `IMPORT_CREATE`/`IMPORT_UPDATE` logs; nếu commit thất bại tự bù thu hồi media đã stage.
+  3. **Production Fail-Closed Staging Check (`RecipeImportProperties`):** Trên profile `prod`/`production`, ứng dụng fail-fast lúc khởi động nếu `app.import.staging-dir` không là đường dẫn tuyệt đối ngoài `/tmp`/`/var/tmp`/`/dev/shm`/web-root, nếu `APP_IMPORT_DURABLE_STORAGE_CONFIRMED != true`, hoặc nếu `APP_IMPORT_CLEANUP_ENABLED != true`.
+- **Hệ quả:** Đảm bảo ACID công thức & ảnh import, phục hồi an toàn khi lỗi mạng/sập instance giữa Confirm, và buộc hạ tầng Production xác nhận gắn persistent volume cho import staging.
+
+---
+
+## ADR-036: Admin User Concurrency Guard (`users.admin_version` `V11`) Tách Biệt `users.auth_version` (`WP04-E2A` / `WP04-E2B`)
+
+- **Trạng thái:** Đã chốt (Accepted)
+- **Bối cảnh:** Khi hai Admin cùng chỉnh sửa trạng thái hoặc vai trò của một người dùng trên `/admin/users` và `/admin/users/[id]`, bản cập nhật sau có thể âm thầm ghi đè quyết định trước (mất trạng thái khóa hoặc sai vai trò), đồng thời cần giữ nguyên ranh giới `auth_version` dùng cho vô hiệu hóa JWT Access Token của chính user.
+- **Quyết định:**
+  1. Bổ sung cột đơn điệu `users.admin_version BIGINT NOT NULL DEFAULT 0` (`V11__add_user_admin_version.sql`), trả về trong `UserResponse.adminVersion`.
+  2. Mọi lệnh `PATCH /api/v1/admin/users/{id}/status` và `PUT /api/v1/admin/users/{id}/roles` bắt buộc truyền `expectedAdminVersion`: cập nhật có điều kiện/khóa kiểm tra phiên bản trả **`409 USER_VERSION_CONFLICT`** nếu lệch phiên bản; khi có thay đổi thực sự mới tăng đồng thời `adminVersion` và `authVersion` (và thu hồi Refresh Tokens khi lock/disable hoặc đổi role), còn no-op thì giữ nguyên cả hai version và token.
+  3. Giữ nguyên bảo vệ tự khóa/tự hạ quyền chính Admin (`422 SELF_ADMIN_ACTION_NOT_ALLOWED`) và bảo vệ Admin hoạt động cuối cùng (`409 LAST_ACTIVE_ADMIN_REQUIRED`).
+  4. Giao diện Next.js `/admin/users/[id]` giữ lại thay đổi Admin vừa đề xuất khi gặp `409 USER_VERSION_CONFLICT`, tải lại bản ghi mới nhất từ server để so sánh diff và yêu cầu Admin xác nhận lại tường minh trước khi gửi tiếp.
+- **Hệ quả:** Triệt tiêu lost-update khi quản trị tài khoản đa tab/đa Admin mà không làm thay đổi vòng đời phiên JWT của user khi gặp conflict hay no-op.

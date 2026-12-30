@@ -109,6 +109,11 @@ body {
   outline-offset: 2px;
 }
 
+select.appearance-none::picker-icon,
+select.appearance-none::-ms-expand {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

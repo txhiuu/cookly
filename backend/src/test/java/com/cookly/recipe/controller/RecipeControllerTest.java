@@ -103,14 +103,14 @@ class RecipeControllerTest {
         RecipeDetailResponse draftDto = new RecipeDetailResponse(
                 recipeId, "RCP-NEW", "Bánh Xèo", "banh-xeo", null, null, null, null,
                 RecipeDifficulty.EASY, 15, 20, 35, 2, RecipeStatus.DRAFT, RecipeSourceType.USER_SUBMISSION,
-                null, null, null, null, Instant.now(), Instant.now(),
-                List.of(), List.of(), List.of(), null, List.of()
+                null, null, null, null, null, Instant.now(), Instant.now(),
+                0L, List.of(), List.of(), List.of(), null, List.of()
         );
         RecipeDetailResponse pendingDto = new RecipeDetailResponse(
                 recipeId, "RCP-NEW", "Bánh Xèo", "banh-xeo", null, null, null, null,
                 RecipeDifficulty.EASY, 15, 20, 35, 2, RecipeStatus.PENDING_REVIEW, RecipeSourceType.USER_SUBMISSION,
-                null, null, null, null, Instant.now(), Instant.now(),
-                List.of(), List.of(), List.of(), null, List.of()
+                null, null, null, null, null, Instant.now(), Instant.now(),
+                0L, List.of(), List.of(), List.of(), null, List.of()
         );
 
         when(recipeService.createUserRecipe(eq(currentUserId), any(CreateRecipeRequest.class))).thenReturn(draftDto);
@@ -149,7 +149,8 @@ class RecipeControllerTest {
                   "difficulty":"MEDIUM",
                   "prepTimeMinutes":20,
                   "cookTimeMinutes":25,
-                  "servings":3
+                  "servings":3,
+                  "version":0
                 }
                 """.formatted(categoryId);
 

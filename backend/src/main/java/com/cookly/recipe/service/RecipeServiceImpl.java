@@ -20,6 +20,9 @@ import com.cookly.media.service.MediaAssetBindingService;
 import com.cookly.recipe.dto.CookingModeResponse;
 import com.cookly.recipe.dto.CookingStepRequest;
 import com.cookly.recipe.dto.CreateRecipeRequest;
+import com.cookly.recipe.dto.ImportRecipeUpsertCommand;
+import com.cookly.recipe.dto.ModerationLogResponse;
+import com.cookly.recipe.dto.RecipeDashboardStatistics;
 import com.cookly.recipe.dto.RecipeDetailResponse;
 import com.cookly.recipe.dto.RecipeImageRequest;
 import com.cookly.recipe.dto.RecipeIngredientRequest;
@@ -32,6 +35,8 @@ import com.cookly.recipe.dto.SmartIngredientSearchResult;
 import com.cookly.recipe.dto.TagResponse;
 import com.cookly.recipe.dto.UpdateRecipeRequest;
 import com.cookly.recipe.entity.CookingStep;
+import com.cookly.recipe.entity.ModerationAction;
+import com.cookly.recipe.entity.ModerationLog;
 import com.cookly.recipe.entity.Recipe;
 import com.cookly.recipe.entity.RecipeDifficulty;
 import com.cookly.recipe.entity.RecipeImage;
@@ -44,6 +49,7 @@ import com.cookly.recipe.entity.RecipeTag;
 import com.cookly.recipe.entity.Tag;
 import com.cookly.recipe.mapper.RecipeMapper;
 import com.cookly.recipe.repository.CookingStepRepository;
+import com.cookly.recipe.repository.ModerationLogRepository;
 import com.cookly.recipe.repository.RecipeImageRepository;
 import com.cookly.recipe.repository.RecipeIngredientRepository;
 import com.cookly.recipe.repository.RecipeNutritionRepository;
@@ -53,11 +59,14 @@ import com.cookly.recipe.repository.RecipeTagRepository;
 import com.cookly.user.entity.User;
 import com.cookly.user.entity.UserStatus;
 import com.cookly.user.repository.UserRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import org.hibernate.Hibernate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -145,6 +154,7 @@ public class RecipeServiceImpl implements RecipeService {
 
     private static final Set<String> ADMIN_ALLOWED_SORTS = Set.of(
             "publishedAt",
+            "archivedAt",
             "createdAt",
             "updatedAt",
             "title",
@@ -158,12 +168,15 @@ public class RecipeServiceImpl implements RecipeService {
             "id"
     );
 
+    private static final int MAX_DASHBOARD_QUEUE_LIMIT = 20;
+
     private final RecipeRepository recipeRepository;
     private final RecipeIngredientRepository recipeIngredientRepository;
     private final CookingStepRepository cookingStepRepository;
     private final RecipeImageRepository recipeImageRepository;
     private final RecipeNutritionRepository recipeNutritionRepository;
     private final RecipeTagRepository recipeTagRepository;
+    private final ModerationLogRepository moderationLogRepository;
     private final CategoryService categoryService;
     private final CategoryRepository categoryRepository;
     private final IngredientService ingredientService;
@@ -172,6 +185,7 @@ public class RecipeServiceImpl implements RecipeService {
     private final UserRepository userRepository;
     private final RecipeMapper recipeMapper;
     private final MediaAssetBindingService mediaAssetBindingService;
+    private final EntityManager entityManager;
     private final Clock clock;
 
     public RecipeServiceImpl(
@@ -197,6 +211,7 @@ public class RecipeServiceImpl implements RecipeService {
                 recipeImageRepository,
                 recipeNutritionRepository,
                 recipeTagRepository,
+                null,
                 categoryService,
                 categoryRepository,
                 ingredientService,
@@ -204,6 +219,7 @@ public class RecipeServiceImpl implements RecipeService {
                 tagService,
                 userRepository,
                 recipeMapper,
+                null,
                 null,
                 clock
         );
@@ -217,6 +233,7 @@ public class RecipeServiceImpl implements RecipeService {
             RecipeImageRepository recipeImageRepository,
             RecipeNutritionRepository recipeNutritionRepository,
             RecipeTagRepository recipeTagRepository,
+            ModerationLogRepository moderationLogRepository,
             CategoryService categoryService,
             CategoryRepository categoryRepository,
             IngredientService ingredientService,
@@ -225,6 +242,7 @@ public class RecipeServiceImpl implements RecipeService {
             UserRepository userRepository,
             RecipeMapper recipeMapper,
             MediaAssetBindingService mediaAssetBindingService,
+            EntityManager entityManager,
             Clock clock
     ) {
         this.recipeRepository = recipeRepository;
@@ -233,6 +251,7 @@ public class RecipeServiceImpl implements RecipeService {
         this.recipeImageRepository = recipeImageRepository;
         this.recipeNutritionRepository = recipeNutritionRepository;
         this.recipeTagRepository = recipeTagRepository;
+        this.moderationLogRepository = moderationLogRepository;
         this.categoryService = categoryService;
         this.categoryRepository = categoryRepository;
         this.ingredientService = ingredientService;
@@ -241,6 +260,7 @@ public class RecipeServiceImpl implements RecipeService {
         this.userRepository = userRepository;
         this.recipeMapper = recipeMapper;
         this.mediaAssetBindingService = mediaAssetBindingService;
+        this.entityManager = entityManager;
         this.clock = clock;
     }
 
@@ -254,6 +274,47 @@ public class RecipeServiceImpl implements RecipeService {
     @Transactional
     public RecipeDetailResponse createAdminRecipe(UUID adminUserId, CreateRecipeRequest request) {
         return createRecipeInternal(adminUserId, request, RecipeSourceType.MANUAL, true);
+    }
+
+    @Override
+    @Transactional
+    public RecipeDetailResponse importCreateRecipe(UUID adminUserId, ImportRecipeUpsertCommand command) {
+        if (command == null) {
+            throw new BadRequestException("Import recipe command must not be null");
+        }
+        String rawCode = NormalizationUtils.trimToNull(command.recipeCode());
+        if (rawCode == null) {
+            throw new BadRequestException("RECIPE_CODE_REQUIRED", "Imported recipe must declare recipe_code");
+        }
+        RecipeStatus targetStatus = validateImportTargetStatus(command.targetStatus());
+        User actor = requireActiveUser(adminUserId);
+        RecipePayload payload = normalizeAndValidatePayload(
+                command.title(),
+                command.summary(),
+                command.description(),
+                command.categoryId(),
+                command.difficulty(),
+                command.prepTimeMinutes(),
+                command.cookTimeMinutes(),
+                command.servings(),
+                command.ingredients(),
+                command.cookingSteps(),
+                command.images(),
+                command.nutrition(),
+                command.tags()
+        );
+        requireCompleteRecipeContent(payload.ingredients(), payload.cookingSteps());
+
+        return executeCreateFromPayload(
+                actor,
+                rawCode,
+                command.slug(),
+                payload,
+                RecipeSourceType.IMPORT,
+                true,
+                targetStatus,
+                ModerationAction.IMPORT_CREATE
+        );
     }
 
     private RecipeDetailResponse createRecipeInternal(
@@ -281,9 +342,30 @@ public class RecipeServiceImpl implements RecipeService {
                 request.nutrition(),
                 request.tags()
         );
+        return executeCreateFromPayload(
+                author,
+                request.recipeCode(),
+                request.slug(),
+                payload,
+                sourceType,
+                isAdmin,
+                RecipeStatus.DRAFT,
+                ModerationAction.CREATE
+        );
+    }
 
-        String recipeCode = resolveRecipeCodeForCreate(request.recipeCode());
-        String slug = resolveSlugForCreate(request.slug(), payload.title());
+    private RecipeDetailResponse executeCreateFromPayload(
+            User author,
+            String rawRecipeCode,
+            String rawSlug,
+            RecipePayload payload,
+            RecipeSourceType sourceType,
+            boolean isAdmin,
+            RecipeStatus initialStatus,
+            ModerationAction moderationAction
+    ) {
+        String recipeCode = resolveRecipeCodeForCreate(rawRecipeCode);
+        String slug = resolveSlugForCreate(rawSlug, payload.title());
 
         // Lock Category FOR SHARE first, then sorted Ingredient UUIDs FOR SHARE to prevent deadlocks.
         Category category = categoryService.requireUsableCategoryForReference(payload.categoryId());
@@ -291,7 +373,7 @@ public class RecipeServiceImpl implements RecipeService {
         List<Tag> resolvedTags = resolveTags(payload.tags());
 
         List<PreparedIngredientLine> preparedIngredients = prepareIngredients(payload.ingredients(), availableIngredients);
-        List<NormalizedImageInput> resolvedImages = resolveCreateImages(actorUserId, isAdmin, payload.images());
+        List<NormalizedImageInput> resolvedImages = resolveCreateImages(author.getId(), isAdmin, payload.images());
 
         Recipe recipe = new Recipe(
                 recipeCode,
@@ -305,21 +387,36 @@ public class RecipeServiceImpl implements RecipeService {
                 payload.servings(),
                 sourceType
         );
+        recipe.setStatus(initialStatus);
         recipe.setSummary(payload.summary());
         recipe.setDescription(payload.description());
 
         applyChildrenToRecipe(recipe, preparedIngredients, payload.cookingSteps(), resolvedImages, List.of());
 
         Recipe savedRecipe = persistRecipe(recipe);
+        List<TagResponse> mappedTags = List.of();
         if (!resolvedTags.isEmpty()) {
-            for (Tag tag : resolvedTags) {
-                savedRecipe.addTag(tag);
-            }
-            savedRecipe = persistRecipe(savedRecipe);
+            List<RecipeTag> attachedTags = resolvedTags.stream()
+                    .map(tag -> new RecipeTag(savedRecipe, tag))
+                    .toList();
+            recipeTagRepository.saveAllAndFlush(attachedTags);
+            mappedTags = recipeMapper.toTagResponses(attachedTags);
         }
         RecipeNutrition savedNutrition = persistCreateNutrition(savedRecipe, payload.nutrition());
+        recordModerationLog(savedRecipe, author, moderationAction, null, initialStatus, null, clock.instant());
 
-        return mapDetailFromAttachedRecipe(savedRecipe, category, author, null, savedNutrition, true);
+        return recipeMapper.toDetailResponse(
+                savedRecipe,
+                category,
+                author,
+                null,
+                savedRecipe.getRecipeIngredients(),
+                savedRecipe.getCookingSteps(),
+                savedRecipe.getRecipeImages(),
+                savedNutrition,
+                mappedTags,
+                true
+        );
     }
 
     @Override
@@ -334,6 +431,98 @@ public class RecipeServiceImpl implements RecipeService {
         return updateRecipeInternal(recipeId, adminUserId, request, true);
     }
 
+    @Override
+    @Transactional
+    public RecipeDetailResponse importUpdateRecipe(
+            UUID recipeId,
+            UUID adminUserId,
+            Long expectedVersion,
+            ImportRecipeUpsertCommand command
+    ) {
+        if (recipeId == null) {
+            throw new BadRequestException("Recipe ID must not be null");
+        }
+        if (command == null) {
+            throw new BadRequestException("Import recipe command must not be null");
+        }
+        if (expectedVersion == null || expectedVersion < 0) {
+            throw new BadRequestException("Recipe expectedVersion must be provided and non-negative");
+        }
+        RecipeStatus requestedTargetStatus = validateNullableImportTargetStatus(command.targetStatus());
+        User actor = requireActiveUser(adminUserId);
+        RecipePayload payload = normalizeAndValidatePayload(
+                command.title(),
+                command.summary(),
+                command.description(),
+                command.categoryId(),
+                command.difficulty(),
+                command.prepTimeMinutes(),
+                command.cookTimeMinutes(),
+                command.servings(),
+                command.ingredients(),
+                command.cookingSteps(),
+                command.images(),
+                command.nutrition(),
+                command.tags()
+        );
+        requireCompleteRecipeContent(payload.ingredients(), payload.cookingSteps());
+
+        Recipe recipe = recipeRepository.findByIdForUpdate(recipeId)
+                .orElseThrow(() -> new ResourceNotFoundException("Recipe not found"));
+        if (recipe.getDeletedAt() != null) {
+            throw new ConflictException(
+                    "RECIPE_SOFT_DELETED",
+                    "Cannot update soft-deleted recipe '" + recipe.getRecipeCode() + "' via import; restore it first"
+            );
+        }
+        if (recipe.getStatus() == RecipeStatus.ARCHIVED) {
+            throw new UnprocessableEntityException(
+                    "RECIPE_ARCHIVED_BLOCKED",
+                    "Archived recipe '" + recipe.getRecipeCode() + "' cannot be updated via import; unarchive it first"
+            );
+        }
+        String commandCode = NormalizationUtils.trimToNull(command.recipeCode());
+        if (commandCode != null && !recipe.getRecipeCode().equalsIgnoreCase(commandCode)) {
+            throw new BadRequestException(
+                    "RECIPE_CODE_MISMATCH",
+                    "Import command recipe_code does not match target recipe"
+            );
+        }
+        if (!Objects.equals(expectedVersion, recipe.getVersion())) {
+            throw new ConflictException(
+                    "RECIPE_VERSION_CONFLICT",
+                    "Recipe has been modified (expected version " + expectedVersion
+                            + ", current version " + recipe.getVersion() + "). Refresh and retry."
+            );
+        }
+
+        RecipeStatus statusBefore = recipe.getStatus();
+        if (statusBefore == RecipeStatus.PUBLISHED && requestedTargetStatus == null) {
+            throw new UnprocessableEntityException(
+                    "PUBLISHED_UPDATE_REQUIRES_EXPLICIT_IMPORT_STATUS",
+                    "Updating a PUBLISHED recipe via import requires explicit targetStatus (DRAFT or PENDING_REVIEW)"
+            );
+        }
+        RecipeStatus targetStatus = requestedTargetStatus != null ? requestedTargetStatus : RecipeStatus.PENDING_REVIEW;
+        // Enforce Status Gate: imported updates always land in DRAFT or PENDING_REVIEW and require re-approval.
+        // Author, original sourceType, id, recipeCode, and createdAt are strictly preserved.
+        recipe.setStatus(targetStatus);
+        recipe.setPublishedAt(null);
+        recipe.setReviewedBy(null);
+        recipe.setReviewedAt(null);
+        recipe.setRejectionReason(null);
+
+        return executeUpdateOnLockedRecipe(
+                recipe,
+                actor,
+                true,
+                command.slug(),
+                payload,
+                statusBefore,
+                ModerationAction.IMPORT_UPDATE
+        );
+    }
+
     private RecipeDetailResponse updateRecipeInternal(
             UUID recipeId,
             UUID actorUserId,
@@ -346,7 +535,10 @@ public class RecipeServiceImpl implements RecipeService {
         if (request == null) {
             throw new BadRequestException("Recipe payload must not be null");
         }
-        requireActiveUser(actorUserId);
+        User actor = requireActiveUser(actorUserId);
+        if (request.version() == null || request.version() < 0) {
+            throw new BadRequestException("Recipe version must be provided and non-negative");
+        }
 
         RecipePayload payload = normalizeAndValidatePayload(
                 request.title(),
@@ -377,7 +569,38 @@ public class RecipeServiceImpl implements RecipeService {
             requireCompleteRecipeContent(payload.ingredients(), payload.cookingSteps());
         }
 
-        String updatedSlug = resolveSlugForUpdate(request.slug(), recipe.getSlug(), recipe.getId());
+        // Verify expected version before acquiring catalog locks or claiming/modifying children & media.
+        if (!Objects.equals(request.version(), recipe.getVersion())) {
+            throw new ConflictException(
+                    "RECIPE_VERSION_CONFLICT",
+                    "Recipe has been modified (expected version " + request.version()
+                            + ", current version " + recipe.getVersion() + "). Refresh and retry."
+            );
+        }
+        return executeUpdateOnLockedRecipe(
+                recipe,
+                actor,
+                isAdmin,
+                request.slug(),
+                payload,
+                recipe.getStatus(),
+                ModerationAction.EDIT
+        );
+    }
+
+    private RecipeDetailResponse executeUpdateOnLockedRecipe(
+            Recipe recipe,
+            User actor,
+            boolean isAdmin,
+            String rawSlug,
+            RecipePayload payload,
+            RecipeStatus statusBefore,
+            ModerationAction moderationAction
+    ) {
+        long initialVersion = recipe.getVersion();
+        UUID actorUserId = actor.getId();
+
+        String updatedSlug = resolveSlugForUpdate(rawSlug, recipe.getSlug(), recipe.getId());
 
         // Keep an unchanged existing category (even if inactive); lock only newly assigned categories.
         Category targetCategory;
@@ -451,6 +674,23 @@ public class RecipeServiceImpl implements RecipeService {
 
         Recipe savedRecipe = persistRecipe(recipe);
         RecipeNutrition savedNutrition = syncUpdateNutrition(savedRecipe, payload.nutrition());
+        if (entityManager != null && savedRecipe.getVersion() == initialVersion) {
+            // Ensure optimistic version always increments even when only child collections or nutrition changed,
+            // and refresh immediately so the HTTP response reflects the newly committed version.
+            int updated = recipeRepository.incrementVersionIfUnchanged(
+                    savedRecipe.getId(),
+                    initialVersion,
+                    clock.instant()
+            );
+            if (updated == 0) {
+                throw new ConflictException(
+                        "RECIPE_VERSION_CONFLICT",
+                        "Recipe was modified concurrently. Refresh and retry."
+                );
+            }
+            entityManager.refresh(savedRecipe);
+        }
+        recordModerationLog(savedRecipe, actor, moderationAction, statusBefore, savedRecipe.getStatus(), null, clock.instant());
 
         // Release unreferenced removed assets ONLY after removed RecipeImage rows are flushed inside this transaction.
         if (mediaAssetBindingService != null && !removedPublicIds.isEmpty()) {
@@ -463,18 +703,37 @@ public class RecipeServiceImpl implements RecipeService {
         return mapDetailFromAttachedRecipe(savedRecipe, loadedCategory, loadedAuthor, loadedReviewer, savedNutrition, true);
     }
 
+    private static RecipeStatus validateImportTargetStatus(RecipeStatus rawTargetStatus) {
+        RecipeStatus checked = validateNullableImportTargetStatus(rawTargetStatus);
+        return checked == null ? RecipeStatus.PENDING_REVIEW : checked;
+    }
+
+    private static RecipeStatus validateNullableImportTargetStatus(RecipeStatus rawTargetStatus) {
+        if (rawTargetStatus == null) {
+            return null;
+        }
+        if (rawTargetStatus != RecipeStatus.DRAFT && rawTargetStatus != RecipeStatus.PENDING_REVIEW) {
+            throw new UnprocessableEntityException(
+                    "IMPORT_STATUS_FORBIDDEN",
+                    "Imported recipes may only enter DRAFT or PENDING_REVIEW status"
+            );
+        }
+        return rawTargetStatus;
+    }
+
     @Override
     @Transactional
     public RecipeDetailResponse submitForReview(UUID recipeId, UUID currentUserId) {
         if (recipeId == null) {
             throw new BadRequestException("Recipe ID must not be null");
         }
-        requireActiveUser(currentUserId);
+        User actor = requireActiveUser(currentUserId);
 
         Recipe recipe = lockNonDeletedRecipeForUpdate(recipeId);
         assertOwner(recipe, currentUserId);
 
-        if (recipe.getStatus() != RecipeStatus.DRAFT && recipe.getStatus() != RecipeStatus.REJECTED) {
+        RecipeStatus previousStatus = recipe.getStatus();
+        if (previousStatus != RecipeStatus.DRAFT && previousStatus != RecipeStatus.REJECTED) {
             throw new UnprocessableEntityException(
                     "INVALID_RECIPE_STATE_TRANSITION",
                     "Only DRAFT or REJECTED recipes can be submitted for review"
@@ -488,19 +747,40 @@ public class RecipeServiceImpl implements RecipeService {
         recipe.setRejectionReason(null);
 
         Recipe savedRecipe = persistRecipe(recipe);
+        recordModerationLog(savedRecipe, actor, ModerationAction.SUBMIT_REVIEW, previousStatus, RecipeStatus.PENDING_REVIEW, null, clock.instant());
         return loadAndMapDetail(savedRecipe, true);
     }
 
     @Override
     @Transactional
     public RecipeDetailResponse publishRecipe(UUID recipeId, UUID adminUserId) {
+        return executePublishRecipe(recipeId, adminUserId, null, false);
+    }
+
+    @Override
+    @Transactional
+    public RecipeDetailResponse publishRecipe(UUID recipeId, UUID adminUserId, String ifMatch) {
+        return executePublishRecipe(recipeId, adminUserId, ifMatch, true);
+    }
+
+    private RecipeDetailResponse executePublishRecipe(
+            UUID recipeId,
+            UUID adminUserId,
+            String rawIfMatch,
+            boolean enforceIfMatch
+    ) {
         if (recipeId == null) {
             throw new BadRequestException("Recipe ID must not be null");
         }
+        String validatedIfMatch = enforceIfMatch ? RecipeEtagSupport.parseSingleStrongEtag(rawIfMatch) : null;
         User admin = requireActiveUser(adminUserId);
 
         Recipe recipe = lockNonDeletedRecipeForUpdate(recipeId);
-        if (recipe.getStatus() != RecipeStatus.DRAFT && recipe.getStatus() != RecipeStatus.PENDING_REVIEW) {
+        if (enforceIfMatch) {
+            RecipeEtagSupport.assertMatchesCurrent(validatedIfMatch, recipe);
+        }
+        RecipeStatus previousStatus = recipe.getStatus();
+        if (previousStatus != RecipeStatus.DRAFT && previousStatus != RecipeStatus.PENDING_REVIEW) {
             throw new UnprocessableEntityException(
                     "INVALID_RECIPE_STATE_TRANSITION",
                     "Only DRAFT or PENDING_REVIEW recipes can be published"
@@ -514,21 +794,43 @@ public class RecipeServiceImpl implements RecipeService {
         recipe.setReviewedAt(now);
         recipe.setRejectionReason(null);
         recipe.setPublishedAt(now);
+        recipe.setArchivedAt(null);
 
         Recipe savedRecipe = persistRecipe(recipe);
+        recordModerationLog(savedRecipe, admin, ModerationAction.PUBLISH, previousStatus, RecipeStatus.PUBLISHED, null, now);
         return loadAndMapDetail(savedRecipe, true);
     }
 
     @Override
     @Transactional
     public RecipeDetailResponse rejectRecipe(UUID recipeId, UUID adminUserId, RejectRecipeRequest request) {
+        return executeRejectRecipe(recipeId, adminUserId, null, request, false);
+    }
+
+    @Override
+    @Transactional
+    public RecipeDetailResponse rejectRecipe(
+            UUID recipeId,
+            UUID adminUserId,
+            String ifMatch,
+            RejectRecipeRequest request
+    ) {
+        return executeRejectRecipe(recipeId, adminUserId, ifMatch, request, true);
+    }
+
+    private RecipeDetailResponse executeRejectRecipe(
+            UUID recipeId,
+            UUID adminUserId,
+            String rawIfMatch,
+            RejectRecipeRequest request,
+            boolean enforceIfMatch
+    ) {
         if (recipeId == null) {
             throw new BadRequestException("Recipe ID must not be null");
         }
         if (request == null) {
             throw new BadRequestException("Rejection payload must not be null");
         }
-        User admin = requireActiveUser(adminUserId);
         String reason = NormalizationUtils.trimToNull(
                 request.rejectionReason(),
                 MAX_REJECTION_REASON_LENGTH,
@@ -538,8 +840,13 @@ public class RecipeServiceImpl implements RecipeService {
             throw new BadRequestException("Rejection reason must not be blank");
         }
         NormalizationUtils.rejectHtmlMarkup(reason, "rejectionReason");
+        String validatedIfMatch = enforceIfMatch ? RecipeEtagSupport.parseSingleStrongEtag(rawIfMatch) : null;
+        User admin = requireActiveUser(adminUserId);
 
         Recipe recipe = lockNonDeletedRecipeForUpdate(recipeId);
+        if (enforceIfMatch) {
+            RecipeEtagSupport.assertMatchesCurrent(validatedIfMatch, recipe);
+        }
         if (recipe.getStatus() != RecipeStatus.PENDING_REVIEW) {
             throw new UnprocessableEntityException(
                     "INVALID_RECIPE_STATE_TRANSITION",
@@ -547,13 +854,129 @@ public class RecipeServiceImpl implements RecipeService {
             );
         }
 
+        Instant now = clock.instant();
         recipe.setStatus(RecipeStatus.REJECTED);
         recipe.setReviewedBy(admin);
-        recipe.setReviewedAt(clock.instant());
+        recipe.setReviewedAt(now);
         recipe.setRejectionReason(reason);
         recipe.setPublishedAt(null);
 
         Recipe savedRecipe = persistRecipe(recipe);
+        recordModerationLog(savedRecipe, admin, ModerationAction.REJECT, RecipeStatus.PENDING_REVIEW, RecipeStatus.REJECTED, reason, now);
+        return loadAndMapDetail(savedRecipe, true);
+    }
+
+    @Override
+    @Transactional
+    public RecipeDetailResponse archiveRecipe(UUID recipeId, UUID adminUserId) {
+        if (recipeId == null) {
+            throw new BadRequestException("Recipe ID must not be null");
+        }
+        User admin = requireActiveUser(adminUserId);
+
+        Recipe recipe = lockNonDeletedRecipeForUpdate(recipeId);
+        if (recipe.getStatus() != RecipeStatus.PUBLISHED) {
+            throw new UnprocessableEntityException(
+                    "INVALID_RECIPE_STATE_TRANSITION",
+                    "Only PUBLISHED recipes can be archived"
+            );
+        }
+
+        Instant now = clock.instant();
+        recipe.setStatus(RecipeStatus.ARCHIVED);
+        recipe.setArchivedAt(now);
+        recipe.setPublishedAt(null);
+        recipe.setReviewedBy(admin);
+        recipe.setReviewedAt(now);
+
+        Recipe savedRecipe = persistRecipe(recipe);
+        recordModerationLog(savedRecipe, admin, ModerationAction.ARCHIVE, RecipeStatus.PUBLISHED, RecipeStatus.ARCHIVED, null, now);
+        return loadAndMapDetail(savedRecipe, true);
+    }
+
+    @Override
+    @Transactional
+    public RecipeDetailResponse unarchiveRecipe(UUID recipeId, UUID adminUserId) {
+        if (recipeId == null) {
+            throw new BadRequestException("Recipe ID must not be null");
+        }
+        User admin = requireActiveUser(adminUserId);
+
+        Recipe recipe = lockNonDeletedRecipeForUpdate(recipeId);
+        if (recipe.getStatus() != RecipeStatus.ARCHIVED) {
+            throw new UnprocessableEntityException(
+                    "INVALID_RECIPE_STATE_TRANSITION",
+                    "Only ARCHIVED recipes can be unarchived"
+            );
+        }
+
+        Instant now = clock.instant();
+        recipe.setStatus(RecipeStatus.DRAFT);
+        recipe.setArchivedAt(null);
+        recipe.setPublishedAt(null);
+        recipe.setRejectionReason(null);
+        recipe.setReviewedBy(admin);
+        recipe.setReviewedAt(now);
+
+        Recipe savedRecipe = persistRecipe(recipe);
+        recordModerationLog(savedRecipe, admin, ModerationAction.UNARCHIVE, RecipeStatus.ARCHIVED, RecipeStatus.DRAFT, null, now);
+        return loadAndMapDetail(savedRecipe, true);
+    }
+
+    @Override
+    @Transactional
+    public RecipeDetailResponse restoreRecipe(UUID recipeId, UUID adminUserId) {
+        if (recipeId == null) {
+            throw new BadRequestException("Recipe ID must not be null");
+        }
+        User admin = requireActiveUser(adminUserId);
+
+        Recipe recipe = recipeRepository.findByIdForUpdate(recipeId)
+                .orElseThrow(() -> new ResourceNotFoundException("Recipe not found"));
+        if (!recipe.isDeleted()) {
+            throw new UnprocessableEntityException(
+                    "INVALID_RECIPE_STATE_TRANSITION",
+                    "Only soft-deleted recipes can be restored"
+            );
+        }
+
+        if (recipeRepository.existsBySlugIgnoreCaseAndDeletedAtIsNullAndIdNot(recipe.getSlug(), recipe.getId())) {
+            throw new DuplicateResourceException(
+                    "RECIPE_SLUG_ALREADY_EXISTS",
+                    "Cannot restore recipe because its slug is already used by another active recipe"
+            );
+        }
+        if (recipeRepository.existsByRecipeCodeIgnoreCaseAndIdNot(recipe.getRecipeCode(), recipe.getId())) {
+            throw new DuplicateResourceException(
+                    "RECIPE_CODE_ALREADY_EXISTS",
+                    "Cannot restore recipe because its recipe code conflicts with another recipe"
+            );
+        }
+
+        Category category = resolveCategory(recipe.getCategory());
+        if (category != null && category.isDeleted()) {
+            throw new ConflictException(
+                    "CATEGORY_DELETED",
+                    "Cannot restore recipe because its referenced category has been soft-deleted"
+            );
+        }
+
+        List<RecipeIngredient> ingredientLines = recipeIngredientRepository.findAllWithIngredientByRecipeId(recipeId);
+        for (RecipeIngredient line : ingredientLines) {
+            if (line.getIngredient() != null && line.getIngredient().isDeleted()) {
+                throw new ConflictException(
+                        "INGREDIENT_DELETED",
+                        "Cannot restore recipe because a linked catalog ingredient has been soft-deleted"
+                );
+            }
+        }
+
+        RecipeStatus previousStatus = recipe.getStatus();
+        Instant now = clock.instant();
+        recipe.restoreFromSoftDelete();
+
+        Recipe savedRecipe = persistRecipe(recipe);
+        recordModerationLog(savedRecipe, admin, ModerationAction.RESTORE, previousStatus, RecipeStatus.DRAFT, null, now);
         return loadAndMapDetail(savedRecipe, true);
     }
 
@@ -563,11 +986,13 @@ public class RecipeServiceImpl implements RecipeService {
         if (recipeId == null) {
             throw new BadRequestException("Recipe ID must not be null");
         }
-        requireActiveUser(currentUserId);
+        User actor = requireActiveUser(currentUserId);
         Recipe recipe = lockNonDeletedRecipeForUpdate(recipeId);
         assertOwner(recipe, currentUserId);
-        recipe.softDelete(clock.instant());
-        recipeRepository.saveAndFlush(recipe);
+        Instant now = clock.instant();
+        recipe.softDelete(now);
+        Recipe savedRecipe = persistRecipe(recipe);
+        recordModerationLog(savedRecipe, actor, ModerationAction.SOFT_DELETE, savedRecipe.getStatus(), savedRecipe.getStatus(), null, now);
     }
 
     @Override
@@ -576,10 +1001,12 @@ public class RecipeServiceImpl implements RecipeService {
         if (recipeId == null) {
             throw new BadRequestException("Recipe ID must not be null");
         }
-        requireActiveUser(adminUserId);
+        User admin = requireActiveUser(adminUserId);
         Recipe recipe = lockNonDeletedRecipeForUpdate(recipeId);
-        recipe.softDelete(clock.instant());
-        recipeRepository.saveAndFlush(recipe);
+        Instant now = clock.instant();
+        recipe.softDelete(now);
+        Recipe savedRecipe = persistRecipe(recipe);
+        recordModerationLog(savedRecipe, admin, ModerationAction.SOFT_DELETE, savedRecipe.getStatus(), savedRecipe.getStatus(), null, now);
     }
 
     @Override
@@ -665,6 +1092,54 @@ public class RecipeServiceImpl implements RecipeService {
         );
         List<RecipeSummaryResponse> summaries = hydrateSummaries(page.getContent());
         return new PageImpl<>(summaries, normalizedPageable, page.getTotalElements());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<ModerationLogResponse> getModerationLogs(UUID recipeId, Pageable pageable) {
+        if (recipeId == null) {
+            throw new BadRequestException("Recipe ID must not be null");
+        }
+        if (!recipeRepository.existsById(recipeId)) {
+            throw new ResourceNotFoundException("Recipe not found");
+        }
+        Pageable normalizedPageable = PaginationUtils.normalizeUnsortedPageable(pageable);
+        Page<ModerationLog> logs = moderationLogRepository.findAllByRecipeIdOrderByCreatedAtDescIdDesc(recipeId, normalizedPageable);
+        List<ModerationLogResponse> content = logs.getContent().stream()
+                .map(entry -> recipeMapper.toModerationLogResponse(entry, resolveUser(entry.getActor())))
+                .toList();
+        return new PageImpl<>(content, normalizedPageable, logs.getTotalElements());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public RecipeDashboardStatistics getAdminRecipeStatistics() {
+        RecipeRepository.RecipeAggregateCountsProjection stats = recipeRepository.fetchDashboardAggregateCounts();
+        if (stats == null) {
+            return new RecipeDashboardStatistics(0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L);
+        }
+        return new RecipeDashboardStatistics(
+                stats.getDraftCount(),
+                stats.getPendingReviewCount(),
+                stats.getPublishedCount(),
+                stats.getRejectedCount(),
+                stats.getArchivedCount(),
+                stats.getDeletedCount(),
+                stats.getManualCount(),
+                stats.getImportCount(),
+                stats.getUserSubmissionCount()
+        );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<RecipeSummaryResponse> getOldestPendingReviewRecipes(int limit) {
+        int clamped = Math.min(Math.max(limit, 1), MAX_DASHBOARD_QUEUE_LIMIT);
+        Page<Recipe> pending = recipeRepository.findAllByStatusAndDeletedAtIsNullOrderByCreatedAtAscIdAsc(
+                RecipeStatus.PENDING_REVIEW,
+                PageRequest.of(0, clamped)
+        );
+        return hydrateSummaries(pending.getContent());
     }
 
     @Override
@@ -1793,6 +2268,29 @@ public class RecipeServiceImpl implements RecipeService {
             }
             throw ex;
         }
+    }
+
+    private void recordModerationLog(
+            Recipe recipe,
+            User actor,
+            ModerationAction action,
+            RecipeStatus fromStatus,
+            RecipeStatus toStatus,
+            String reason,
+            Instant timestamp
+    ) {
+        if (moderationLogRepository == null) {
+            return;
+        }
+        moderationLogRepository.saveAndFlush(new ModerationLog(
+                recipe,
+                actor,
+                action,
+                fromStatus,
+                toStatus,
+                reason,
+                timestamp
+        ));
     }
 
     private Recipe lockNonDeletedRecipeForUpdate(UUID recipeId) {

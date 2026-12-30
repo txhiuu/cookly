@@ -23,6 +23,7 @@ public record UserResponse(
         Instant lastLoginAt,
         Set<RoleName> roles,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        long adminVersion
 ) {
 }

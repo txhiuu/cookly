@@ -19,8 +19,23 @@ public record RecipeSearchCriteria(
         String tag,
         RecipeStatus status,
         UUID authorId,
-        RecipeSourceType sourceType
+        RecipeSourceType sourceType,
+        Boolean includeDeleted
 ) {
+
+    public RecipeSearchCriteria(
+            String q,
+            String category,
+            RecipeDifficulty difficulty,
+            Integer maxCookTime,
+            Integer maxCalories,
+            String tag,
+            RecipeStatus status,
+            UUID authorId,
+            RecipeSourceType sourceType
+    ) {
+        this(q, category, difficulty, maxCookTime, maxCalories, tag, status, authorId, sourceType, false);
+    }
 
     /**
      * Creates a public search criteria instance without privileged admin filter fields.
@@ -33,6 +48,6 @@ public record RecipeSearchCriteria(
             Integer maxCalories,
             String tag
     ) {
-        return new RecipeSearchCriteria(q, category, difficulty, maxCookTime, maxCalories, tag, null, null, null);
+        return new RecipeSearchCriteria(q, category, difficulty, maxCookTime, maxCalories, tag, null, null, null, false);
     }
 }

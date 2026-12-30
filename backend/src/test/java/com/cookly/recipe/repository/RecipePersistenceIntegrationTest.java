@@ -381,9 +381,26 @@ class RecipePersistenceIntegrationTest {
     }
 
     @Test
-    void shouldRejectArchivedStatusViaPostgresCheckConstraint() {
+    void shouldAcceptArchivedStatusAndRejectUnknownStatusViaPostgresCheckConstraint() {
         Category cat = saveCategory("CAT_CHK_STATUS", "Món Chay", "mon-chay");
         User author = saveUser("chk.status@cookly.vn", "chk_status");
+
+        int inserted = entityManager.createNativeQuery(
+                        """
+                        INSERT INTO recipes (
+                            id, recipe_code, title, slug, category_id, author_id,
+                            difficulty, prep_time_minutes, cook_time_minutes, servings, status, source_type
+                        ) VALUES (
+                            gen_random_uuid(), 'REC-ARCHIVED', 'Test Archived', 'test-archived', :catId, :authorId,
+                            'EASY', 5, 10, 1, 'ARCHIVED', 'MANUAL'
+                        )
+                        """
+                )
+                .setParameter("catId", cat.getId())
+                .setParameter("authorId", author.getId())
+                .executeUpdate();
+        entityManager.flush();
+        assertThat(inserted).isEqualTo(1);
 
         assertThatThrownBy(() -> {
             entityManager.createNativeQuery(
@@ -392,8 +409,8 @@ class RecipePersistenceIntegrationTest {
                         id, recipe_code, title, slug, category_id, author_id,
                         difficulty, prep_time_minutes, cook_time_minutes, servings, status, source_type
                     ) VALUES (
-                        gen_random_uuid(), 'REC-ARCHIVED', 'Test Archived', 'test-archived', :catId, :authorId,
-                        'EASY', 5, 10, 1, 'ARCHIVED', 'MANUAL'
+                        gen_random_uuid(), 'REC-BOGUS-STATUS', 'Test Bogus', 'test-bogus-status', :catId, :authorId,
+                        'EASY', 5, 10, 1, 'INVALID_STATUS', 'MANUAL'
                     )
                     """
             )
