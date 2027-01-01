@@ -24,7 +24,8 @@ export const ALLOWED_MEDIA_EXTENSIONS = new Set([
 export type MediaAssetScope =
   | "RECIPE_IMAGE"
   | "CATEGORY_IMAGE"
-  | "INGREDIENT_IMAGE";
+  | "INGREDIENT_IMAGE"
+  | "COMMUNITY_POST_IMAGE";
 
 export type MediaAssetStatus =
   | "UPLOAD_PENDING"
@@ -344,6 +345,16 @@ export async function uploadIngredientImageToStaging(
   options?: { signal?: AbortSignal },
 ): Promise<MediaUploadResponse> {
   return uploadImageToStaging(file, "INGREDIENT_IMAGE", options);
+}
+
+export async function uploadCommunityPostImageToStaging(
+  file: File,
+  options?: {
+    signal?: AbortSignal;
+    onUploadProgress?: (progressPercent: number) => void;
+  },
+): Promise<MediaUploadResponse> {
+  return uploadImageToStaging(file, "COMMUNITY_POST_IMAGE", options);
 }
 
 /**

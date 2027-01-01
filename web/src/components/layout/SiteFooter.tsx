@@ -16,12 +16,15 @@ const ABOUT_SECTION_LINKS = [
   { label: "Đăng nhập", href: "/login" },
   { label: "Đăng ký tài khoản", href: "/register" },
   { label: "Hồ sơ cá nhân", href: "/profile" },
-  { label: "Câu chuyện cộng đồng", href: "/#community-stories" },
+  { label: "Công thức đã lưu", href: "/favorites" },
+  { label: "Trung tâm thông báo", href: "/notifications" },
+  { label: "Góc thành phẩm cộng đồng", href: "/community" },
   { label: "Bản tin gợi ý vào bếp", href: "/#newsletter" },
 ] as const;
 
-const UPCOMING_ROADMAP_ITEMS = [
-  { label: "Thực đơn & Đi chợ", stage: "Batch 05" },
+const KITCHEN_PLANNER_LINKS = [
+  { label: "Thực đơn tuần", href: "/meal-planner" },
+  { label: "Danh sách đi chợ", href: "/shopping-lists" },
 ] as const;
 
 export function SiteFooter() {
@@ -69,18 +72,17 @@ export function SiteFooter() {
           <div className="md:col-span-4 grid gap-6 sm:grid-cols-2 md:grid-cols-1">
             <div>
               <h2 className="typo-section text-text-primary">
-                Tính năng sắp ra mắt
+                Thực đơn &amp; Đi chợ
               </h2>
-              <ul className="mt-3 space-y-2 text-sm text-text-muted">
-                {UPCOMING_ROADMAP_ITEMS.map((item) => (
-                  <li
-                    key={item.label}
-                    className="flex flex-wrap items-center justify-between gap-2"
-                  >
-                    <span>{item.label}</span>
-                    <span className="rounded-full bg-surface-tint px-2 py-0.5 text-[11px] font-medium text-text-muted">
-                      {item.stage}
-                    </span>
+              <ul className="mt-3 space-y-2 text-sm">
+                {KITCHEN_PLANNER_LINKS.map((item) => (
+                  <li key={item.href}>
+                    <Link
+                      href={item.href}
+                      className="inline-block py-0.5 text-text-muted transition-colors hover:text-sage-ink"
+                    >
+                      {item.label}
+                    </Link>
                   </li>
                 ))}
               </ul>

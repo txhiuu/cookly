@@ -92,6 +92,16 @@ export function buildRecipeDetailHref(
   return `/recipes/${encodeURIComponent(rawSlug.trim().toLowerCase())}`;
 }
 
+/**
+ * Builds `/recipes/[slug]/cooking` href strictly from validated slugs; returns `null` if invalid.
+ */
+export function buildRecipeCookingModeHref(
+  rawSlug: string | null | undefined,
+): string | null {
+  const detailHref = buildRecipeDetailHref(rawSlug);
+  return detailHref ? `${detailHref}/cooking` : null;
+}
+
 export function buildRecipeDetailApiPath(slugOrId: string): string {
   const validation = validateRecipeSlugOrId(slugOrId);
   if (!validation.ok) {

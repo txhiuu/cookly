@@ -459,7 +459,8 @@ class RecipeConcurrencyAndPerformanceIntegrationTest {
         });
 
         System.out.println("PERF_PUBLIC_SEARCH_SQL_COUNTS: size1=" + sqlCount1 + ", size10=" + sqlCount10 + ", size30=" + sqlCount30);
-        assertThat(sqlCount1).isLessThanOrEqualTo(7);
+        // Strictly constant O(1): +1 IN query for 1:1 recipe_engagement_stats (V12)
+        assertThat(sqlCount1).isLessThanOrEqualTo(8);
         assertThat(sqlCount10).isEqualTo(sqlCount1);
         assertThat(sqlCount30).isEqualTo(sqlCount1);
 
@@ -472,7 +473,7 @@ class RecipeConcurrencyAndPerformanceIntegrationTest {
             assertThat(p.getContent()).hasSize(30);
         });
         System.out.println("PERF_ADMIN_LIST_30_SQL_COUNT=" + sqlAdminList30);
-        assertThat(sqlAdminList30).isLessThanOrEqualTo(7);
+        assertThat(sqlAdminList30).isLessThanOrEqualTo(8);
 
         // Smart Ingredient Search across 30 published recipes -> O(1)
         int sqlSmartSearch30 = measureSqlCount(stats, () -> {
@@ -484,7 +485,7 @@ class RecipeConcurrencyAndPerformanceIntegrationTest {
             assertThat(smart.getContent()).hasSize(30);
         });
         System.out.println("PERF_SMART_SEARCH_30_SQL_COUNT=" + sqlSmartSearch30);
-        assertThat(sqlSmartSearch30).isLessThanOrEqualTo(7);
+        assertThat(sqlSmartSearch30).isLessThanOrEqualTo(8);
 
         // Public Detail, Admin Detail & Cooking Mode -> bounded single-recipe hydration without N+1
         UUID sampleId = seededIds.getFirst();
@@ -507,8 +508,8 @@ class RecipeConcurrencyAndPerformanceIntegrationTest {
         });
         System.out.println("PERF_SINGLE_READ_SQL_COUNTS: publicDetail=" + sqlPublicDetail
                 + ", adminDetail=" + sqlAdminDetail + ", cookingMode=" + sqlCookingMode);
-        assertThat(sqlPublicDetail).isLessThanOrEqualTo(6);
-        assertThat(sqlAdminDetail).isLessThanOrEqualTo(6);
+        assertThat(sqlPublicDetail).isLessThanOrEqualTo(7);
+        assertThat(sqlAdminDetail).isLessThanOrEqualTo(7);
         assertThat(sqlCookingMode).isLessThanOrEqualTo(4);
 
         // Verify PostgreSQL indexes exist and execute EXPLAIN cleanly (on 30-row test table planner may choose Seq Scan or Index)

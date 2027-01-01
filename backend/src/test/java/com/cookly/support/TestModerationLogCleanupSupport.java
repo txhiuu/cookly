@@ -43,4 +43,33 @@ public final class TestModerationLogCleanupSupport {
             jdbcTemplate.execute("ALTER TABLE moderation_logs ENABLE TRIGGER trg_moderation_logs_immutable");
         }
     }
+
+    public static void deleteReportsAndLogsForActors(
+            JdbcTemplate jdbcTemplate,
+            Collection<UUID> actorIds
+    ) {
+        if (actorIds == null || actorIds.isEmpty()) {
+            return;
+        }
+        jdbcTemplate.execute("ALTER TABLE report_moderation_logs DISABLE TRIGGER trg_report_moderation_logs_immutable");
+        jdbcTemplate.execute("ALTER TABLE moderation_reports DISABLE TRIGGER trg_moderation_reports_evidence_immutable");
+        try {
+            for (UUID actorId : actorIds) {
+                jdbcTemplate.update(
+                        "DELETE FROM report_moderation_logs WHERE actor_id = ? OR moderation_report_id IN "
+                                + "(SELECT id FROM moderation_reports WHERE reporter_id = ? OR target_author_id = ? OR resolved_by = ?)",
+                        actorId, actorId, actorId, actorId
+                );
+            }
+            for (UUID actorId : actorIds) {
+                jdbcTemplate.update(
+                        "DELETE FROM moderation_reports WHERE reporter_id = ? OR target_author_id = ? OR resolved_by = ?",
+                        actorId, actorId, actorId
+                );
+            }
+        } finally {
+            jdbcTemplate.execute("ALTER TABLE moderation_reports ENABLE TRIGGER trg_moderation_reports_evidence_immutable");
+            jdbcTemplate.execute("ALTER TABLE report_moderation_logs ENABLE TRIGGER trg_report_moderation_logs_immutable");
+        }
+    }
 }

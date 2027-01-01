@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
+  Bookmark,
   BookOpen,
   CalendarClock,
   CheckCircle2,
@@ -11,6 +12,7 @@ import {
   LogOut,
   Mail,
   MonitorOff,
+  PlusCircle,
   RefreshCw,
   Shield,
   UserCheck,
@@ -18,6 +20,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { ProfileEditForm } from "@/components/profile/ProfileEditForm";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { Badge, type BadgeVariant } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -28,8 +31,8 @@ import { FeedbackBanner } from "@/components/ui/feedback-banner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Heading, Text } from "@/components/ui/typography";
 import { mapAuthApiError } from "@/features/auth/auth-schemas";
-import { fetchCurrentUser } from "@/features/auth/auth-service";
 import type { RoleName, UserStatus } from "@/features/auth/types";
+import { fetchMyProfile } from "@/features/profile/profile-api";
 import { queryKeys } from "@/lib/query-keys";
 
 interface ActionNotice {
@@ -111,7 +114,7 @@ export function ProfileView() {
 
   const profileQuery = useQuery({
     queryKey: queryKeys.auth.currentUser(),
-    queryFn: ({ signal }) => fetchCurrentUser(signal),
+    queryFn: ({ signal }) => fetchMyProfile(signal),
     enabled: Boolean(isAuthenticated && !isHydrating && user),
     initialData: user ?? undefined,
     initialDataUpdatedAt: 0,
@@ -314,7 +317,7 @@ export function ProfileView() {
 
                   <div className="min-w-0 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant="outline">Hồ sơ chỉ đọc</Badge>
+                      <Badge variant="outline">Hồ sơ thành viên</Badge>
                       <Badge variant={statusMeta.variant}>
                         {statusMeta.label}
                       </Badge>
@@ -525,53 +528,48 @@ export function ProfileView() {
             </CardFooter>
           </Card>
 
-          {/* Honest Scope Disclosure: Deferred Backend Endpoints */}
-          <div className="grid gap-4 md:grid-cols-2">
-            <Card variant="tint">
-              <CardContent className="space-y-2 p-5 sm:p-6">
-                <div className="flex items-center justify-between gap-2">
-                  <Heading variant="h3" as="h2">
-                    Chỉnh sửa hồ sơ & ảnh đại diện
-                  </Heading>
-                  <Badge variant="neutral" className="shrink-0">
-                    Đang chờ Backend API
-                  </Badge>
-                </div>
-                <Text variant="body-sm" muted>
-                  Thông tin tài khoản hiện được hiển thị ở chế độ chỉ đọc trực
-                  tiếp từ phiên xác thực hiện tại. Tính năng cập nhật họ tên,
-                  tiểu sử và ảnh đại diện sẽ được mở khi Backend hoàn thiện
-                  endpoint quản lý hồ sơ người dùng.
-                </Text>
-              </CardContent>
-            </Card>
+          <ProfileEditForm
+            user={profileUser}
+            disabled={isLoggingOut || isLoggingOutAll}
+          />
 
-            <Card variant="tint">
-              <CardContent className="space-y-3 p-5 sm:p-6">
-                <div className="flex items-center justify-between gap-2">
-                  <Heading variant="h3" as="h2">
-                    Công thức của tôi
-                  </Heading>
-                  <Badge variant="butter" className="shrink-0">
-                    Tính năng sắp ra mắt
-                  </Badge>
-                </div>
+          {/* Quick Shortcuts: Saved Favorites & Recipe Authoring */}
+          <Card variant="tint">
+            <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+              <div className="space-y-1">
+                <Heading variant="h3" as="h2">
+                  Bộ sưu tập &amp; Chia sẻ công thức
+                </Heading>
                 <Text variant="body-sm" muted>
-                  Không gian quản lý công thức cá nhân sẽ ra mắt ở bước tiếp
-                  theo khi API danh sách công thức của tác giả được bổ sung.
+                  Truy cập danh sách công thức bạn đã lưu hoặc chia sẻ món ngon
+                  của riêng mình tới cộng đồng Cookly.
                 </Text>
-                <div>
-                  <Link
-                    href="/explore"
-                    className={buttonVariants({ variant: "outline", size: "sm" })}
-                  >
-                    <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                    Khám phá công thức công khai
-                  </Link>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <Link
+                  href="/favorites"
+                  className={buttonVariants({ variant: "primary", size: "sm" })}
+                >
+                  <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />
+                  Công thức đã lưu
+                </Link>
+                <Link
+                  href="/recipes/new"
+                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                >
+                  <PlusCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                  Chia sẻ công thức
+                </Link>
+                <Link
+                  href="/explore"
+                  className={buttonVariants({ variant: "ghost", size: "sm" })}
+                >
+                  <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                  Khám phá
+                </Link>
+              </div>
+            </CardContent>
+          </Card>
         </div>
       </Container>
     </section>

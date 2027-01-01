@@ -462,6 +462,7 @@ public class MediaAssetLifecycleServiceImpl implements MediaAssetLifecycleServic
             case RECIPE_IMAGE -> "recipes";
             case CATEGORY_IMAGE -> "categories";
             case INGREDIENT_IMAGE -> "ingredients";
+            case COMMUNITY_POST_IMAGE -> "community";
         };
     }
 

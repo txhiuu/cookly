@@ -8,17 +8,20 @@ import {
   Clock,
   Lightbulb,
   RotateCcw,
+  Timer,
   Utensils,
 } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { CloudinaryImage } from "@/components/ui/cloudinary-image";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Heading, Text } from "@/components/ui/typography";
 import {
+  buildRecipeCookingModeHref,
   formatIngredientMeasurement,
   formatNumericMetric,
   formatStepDuration,
@@ -102,9 +105,7 @@ export function RecipeCookingExperience({
           value: formatNumericMetric(recipe.nutrition?.sodiumMg),
           unit: "mg",
         },
-      ].filter((row): row is { label: string; value: string; unit: string } =>
-        Boolean(row.value),
-      )
+      ]
     : [];
 
   const toggleIngredient = (id: string) => {
@@ -308,9 +309,15 @@ export function RecipeCookingExperience({
                       className="flex items-center justify-between gap-4 py-2.5 first:pt-0 last:pb-0"
                     >
                       <dt className="text-text-muted">{row.label}</dt>
-                      <dd className="font-semibold text-text-primary">
-                        {row.value} {row.unit}
-                      </dd>
+                      {row.value !== null ? (
+                        <dd className="font-semibold text-text-primary">
+                          {row.value} {row.unit}
+                        </dd>
+                      ) : (
+                        <dd className="text-xs text-text-muted">
+                          Chưa có dữ liệu
+                        </dd>
+                      )}
                     </div>
                   ))}
                 </dl>
@@ -371,6 +378,19 @@ export function RecipeCookingExperience({
 
                 {totalSteps > 0 && (
                   <div className="flex flex-wrap items-center gap-2">
+                    {buildRecipeCookingModeHref(recipe.slug) && (
+                      <Link
+                        href={buildRecipeCookingModeHref(recipe.slug)!}
+                        className={buttonVariants({
+                          variant: "primary",
+                          size: "sm",
+                          className: "min-h-11",
+                        })}
+                      >
+                        <Timer className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Mở chế độ nấu tập trung</span>
+                      </Link>
+                    )}
                     <Badge variant="sage" tabularNums>
                       Bước {activeStep?.stepNumber ?? 1} / {totalSteps}
                     </Badge>

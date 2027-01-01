@@ -8,6 +8,7 @@ import com.cookly.common.exception.ResourceNotFoundException;
 import com.cookly.common.exception.UnprocessableEntityException;
 import com.cookly.common.util.NormalizationUtils;
 import com.cookly.common.util.PaginationUtils;
+import com.cookly.common.util.PostgresConstraintUtils;
 import com.cookly.user.dto.CreateUserRequest;
 import com.cookly.user.dto.UpdateUserProfileRequest;
 import com.cookly.user.dto.UserDashboardStatistics;
@@ -23,6 +24,7 @@ import com.cookly.user.repository.UserRepository;
 import com.cookly.user.repository.UserRoleRepository;
 import com.cookly.user.repository.UserSpecifications;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -36,6 +38,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -164,23 +167,43 @@ public class UserServiceImpl implements UserService {
         User user = findActiveRecordOrThrow(userId);
         ensureAccountIsActive(user);
 
-        String fullName = NormalizationUtils.trimToNull(request.fullName());
+        String fullName = NormalizationUtils.rejectHtmlMarkup(
+                NormalizationUtils.collapseWhitespace(request.fullName()),
+                "fullName"
+        );
         if (fullName == null) {
             throw new BadRequestException("Full name must not be blank");
         }
 
         String normalizedUsername = NormalizationUtils.trimToNull(request.username());
         if (normalizedUsername != null && userRepository.existsByUsernameIgnoreCaseAndIdNot(normalizedUsername, userId)) {
-            throw new DuplicateResourceException("Username is already taken");
+            throw new DuplicateResourceException("USERNAME_ALREADY_EXISTS", "Username is already taken");
         }
+
+        String normalizedBio = NormalizationUtils.rejectHtmlMarkup(
+                NormalizationUtils.trimToNull(request.bio()),
+                "bio"
+        );
+        String rawAvatarUrl = NormalizationUtils.trimToNull(request.avatarUrl());
+        String normalizedAvatarUrl = rawAvatarUrl != null
+                ? NormalizationUtils.normalizeHttpUrl(rawAvatarUrl, "avatarUrl")
+                : null;
 
         user.setFullName(fullName);
         user.setUsername(normalizedUsername);
-        user.setBio(NormalizationUtils.trimToNull(request.bio()));
-        user.setAvatarUrl(NormalizationUtils.trimToNull(request.avatarUrl()));
+        user.setBio(normalizedBio);
+        user.setAvatarUrl(normalizedAvatarUrl);
 
-        User saved = userRepository.save(user);
-        return userMapper.toResponse(saved);
+        try {
+            User saved = userRepository.saveAndFlush(user);
+            return userMapper.toResponse(saved);
+        } catch (DataIntegrityViolationException ex) {
+            Optional<String> constraint = PostgresConstraintUtils.findUniqueConstraintViolationName(ex);
+            if (constraint.isPresent() && constraint.get().contains("uq_users_username_lower")) {
+                throw new DuplicateResourceException("USERNAME_ALREADY_EXISTS", "Username is already taken");
+            }
+            throw ex;
+        }
     }
 
     @Override

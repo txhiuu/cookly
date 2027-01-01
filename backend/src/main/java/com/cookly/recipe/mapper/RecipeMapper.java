@@ -15,6 +15,7 @@ import com.cookly.recipe.dto.TagResponse;
 import com.cookly.recipe.entity.CookingStep;
 import com.cookly.recipe.entity.ModerationLog;
 import com.cookly.recipe.entity.Recipe;
+import com.cookly.recipe.entity.RecipeEngagementStats;
 import com.cookly.recipe.entity.RecipeImage;
 import com.cookly.recipe.entity.RecipeImageType;
 import com.cookly.recipe.entity.RecipeIngredient;
@@ -26,6 +27,8 @@ import com.cookly.user.mapper.UserMapper;
 import org.hibernate.Hibernate;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -179,7 +182,25 @@ public class RecipeMapper {
             RecipeNutrition nutrition,
             List<TagResponse> tags
     ) {
+        return toSummaryResponse(recipe, category, author, images, nutrition, tags, null, null);
+    }
+
+    public RecipeSummaryResponse toSummaryResponse(
+            Recipe recipe,
+            Category category,
+            User author,
+            Collection<RecipeImage> images,
+            RecipeNutrition nutrition,
+            List<TagResponse> tags,
+            RecipeEngagementStats engagementStats,
+            Boolean viewerFavorited
+    ) {
         int totalTimeMinutes = recipe.getPrepTimeMinutes() + recipe.getCookTimeMinutes();
+        long favoriteCount = engagementStats != null ? engagementStats.getFavoriteCount() : 0L;
+        BigDecimal averageRating = engagementStats != null && engagementStats.getAverageRating() != null
+                ? engagementStats.getAverageRating()
+                : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        int reviewCount = engagementStats != null ? engagementStats.getReviewCount() : 0;
         return new RecipeSummaryResponse(
                 recipe.getId(),
                 recipe.getRecipeCode(),
@@ -203,7 +224,11 @@ public class RecipeMapper {
                 recipe.getCreatedAt(),
                 recipe.getUpdatedAt(),
                 recipe.getVersion(),
-                recipe.isDeleted()
+                recipe.isDeleted(),
+                favoriteCount,
+                averageRating,
+                reviewCount,
+                viewerFavorited
         );
     }
 
@@ -218,6 +243,36 @@ public class RecipeMapper {
             RecipeNutrition nutrition,
             List<TagResponse> tags,
             boolean includeModerationMetadata
+    ) {
+        return toDetailResponse(
+                recipe,
+                category,
+                author,
+                reviewedBy,
+                ingredients,
+                steps,
+                images,
+                nutrition,
+                tags,
+                includeModerationMetadata,
+                null,
+                null
+        );
+    }
+
+    public RecipeDetailResponse toDetailResponse(
+            Recipe recipe,
+            Category category,
+            User author,
+            User reviewedBy,
+            Collection<RecipeIngredient> ingredients,
+            Collection<CookingStep> steps,
+            Collection<RecipeImage> images,
+            RecipeNutrition nutrition,
+            List<TagResponse> tags,
+            boolean includeModerationMetadata,
+            RecipeEngagementStats engagementStats,
+            Boolean viewerFavorited
     ) {
         List<CookingStep> sortedSteps = steps == null ? List.of() : steps.stream().sorted(STEP_ORDER).toList();
         Map<UUID, Integer> stepNumberById = buildStepNumberIndex(sortedSteps);
@@ -241,6 +296,11 @@ public class RecipeMapper {
                         .toList();
 
         int totalTimeMinutes = recipe.getPrepTimeMinutes() + recipe.getCookTimeMinutes();
+        long favoriteCount = engagementStats != null ? engagementStats.getFavoriteCount() : 0L;
+        BigDecimal averageRating = engagementStats != null && engagementStats.getAverageRating() != null
+                ? engagementStats.getAverageRating()
+                : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        int reviewCount = engagementStats != null ? engagementStats.getReviewCount() : 0;
         return new RecipeDetailResponse(
                 recipe.getId(),
                 recipe.getRecipeCode(),
@@ -269,7 +329,11 @@ public class RecipeMapper {
                 stepResponses,
                 imageResponses,
                 toNutritionResponse(nutrition),
-                tags == null ? List.of() : List.copyOf(tags)
+                tags == null ? List.of() : List.copyOf(tags),
+                favoriteCount,
+                averageRating,
+                reviewCount,
+                viewerFavorited
         );
     }
 

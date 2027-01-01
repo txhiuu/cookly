@@ -42,3 +42,6 @@ app:
     staging-dir: ${APP_IMPORT_STAGING_DIR:${java.io.tmpdir}/cookly/test-import-staging}
     cleanup:
       enabled: false
+  notifications:
+    cleanup:
+      enabled: false

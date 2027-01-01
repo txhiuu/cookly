@@ -124,7 +124,7 @@ class MediaReferenceCheckerIntegrationTest {
 
     @Test
     void shouldDetectReferencesAcrossRecipeCategoryIngredientIncludingSoftDeletedRecordsAndBlockCleanupDestroy() {
-        assertThat(referenceCheckers).hasSize(3);
+        assertThat(referenceCheckers).hasSize(4);
 
         UserResponse authorDto = userService.createUser(new CreateUserRequest(
                 "wp07d.checker@cookly.vn", null, "StrongPass!99", "Checker Author"));

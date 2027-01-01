@@ -33,7 +33,6 @@ Mobile App được thiết kế riêng cho bối cảnh sử dụng trong gian 
 
 ## 4. Tài liệu tham chiếu bắt buộc trước khi triển khai
 
-- [../docs/DESIGN_SYSTEM.md](../docs/DESIGN_SYSTEM.md)
-- [../docs/CODING_CONVENTIONS.md](../docs/CODING_CONVENTIONS.md)
-- [../docs/API_DOCUMENTATION.md](../docs/API_DOCUMENTATION.md)
-- [../docs/MASTER_ROADMAP.md](../docs/MASTER_ROADMAP.md)
+- [../README.md](../README.md) *(Tổng quan Monorepo, tech stack và hướng dẫn khởi chạy môi trường local)*
+- [../backend/README.md](../backend/README.md) *(Tài liệu REST API dùng chung, OpenAPI `/v3/api-docs` / Swagger UI, Rate Limiting và bộ Postman Collection tại `backend/docs/postman/`)*
+- **Design System & Quy chuẩn lập trình (COOKLY):** Áp dụng bảng màu *Warm Modern – Editorial Food* và quy chuẩn TypeScript/React đồng nhất với [../web/README.md](../web/README.md); lộ trình Mobile thuộc Batch 07–08 và chỉ khởi tạo sau khi hoàn tất Batch 06.

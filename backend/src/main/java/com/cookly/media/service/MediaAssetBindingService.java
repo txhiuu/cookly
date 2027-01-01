@@ -30,6 +30,19 @@ public interface MediaAssetBindingService {
     );
 
     /**
+     * Validates and atomically claims all newly added {@code STAGED} assets for a community showcase post.
+     */
+    Map<String, ClaimedMediaAsset> claimCommunityPostImages(UUID actorId, boolean isAdmin, Collection<String> publicIds);
+
+    /**
+     * Resolves server-trusted URLs for community post images already attached before an edit without re-claiming them.
+     */
+    Map<String, String> resolveExistingCommunityPostImageUrls(
+            Collection<String> keptPublicIds,
+            Map<String, String> existingSavedUrlsByPublicId
+    );
+
+    /**
      * Validates and claims a catalog ({@code CATEGORY_IMAGE} or {@code INGREDIENT_IMAGE}) image on creation.
      */
     ResolvedCatalogImage resolveCatalogImageForCreate(

@@ -9,6 +9,7 @@ import com.cookly.recipe.entity.RecipeNutrition;
 import com.cookly.recipe.entity.RecipeStatus;
 import com.cookly.recipe.entity.RecipeTag;
 import com.cookly.recipe.entity.Tag;
+import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
@@ -94,15 +95,48 @@ public final class RecipeSpecifications {
                 }
             }
 
-            if (criteria.maxCalories() != null) {
+            if (Boolean.FALSE.equals(criteria.hasNutrition())) {
+                Subquery<UUID> absentSubquery = query.subquery(UUID.class);
+                Root<RecipeNutrition> nutritionRoot = absentSubquery.from(RecipeNutrition.class);
+                absentSubquery.select(nutritionRoot.get("recipeId"));
+                absentSubquery.where(
+                        cb.equal(nutritionRoot.get("recipeId"), root.get("id")),
+                        hasAnyNonNullNutritionValue(cb, nutritionRoot)
+                );
+                predicates.add(cb.not(cb.exists(absentSubquery)));
+            }
+
+            boolean requiresNutritionMatch = Boolean.TRUE.equals(criteria.hasNutrition())
+                    || criteria.maxCalories() != null
+                    || criteria.minProteinG() != null
+                    || criteria.maxCarbsG() != null
+                    || criteria.maxFatG() != null;
+            if (requiresNutritionMatch) {
                 Subquery<UUID> nutritionSubquery = query.subquery(UUID.class);
                 Root<RecipeNutrition> nutritionRoot = nutritionSubquery.from(RecipeNutrition.class);
                 nutritionSubquery.select(nutritionRoot.get("recipeId"));
-                nutritionSubquery.where(
-                        cb.equal(nutritionRoot.get("recipeId"), root.get("id")),
-                        cb.isNotNull(nutritionRoot.get("calories")),
-                        cb.le(nutritionRoot.get("calories"), criteria.maxCalories())
-                );
+                List<Predicate> nutritionPredicates = new ArrayList<>();
+                nutritionPredicates.add(cb.equal(nutritionRoot.get("recipeId"), root.get("id")));
+                if (Boolean.TRUE.equals(criteria.hasNutrition())) {
+                    nutritionPredicates.add(hasAnyNonNullNutritionValue(cb, nutritionRoot));
+                }
+                if (criteria.maxCalories() != null) {
+                    nutritionPredicates.add(cb.isNotNull(nutritionRoot.get("calories")));
+                    nutritionPredicates.add(cb.le(nutritionRoot.get("calories"), criteria.maxCalories()));
+                }
+                if (criteria.minProteinG() != null) {
+                    nutritionPredicates.add(cb.isNotNull(nutritionRoot.get("proteinG")));
+                    nutritionPredicates.add(cb.ge(nutritionRoot.get("proteinG"), criteria.minProteinG()));
+                }
+                if (criteria.maxCarbsG() != null) {
+                    nutritionPredicates.add(cb.isNotNull(nutritionRoot.get("carbsG")));
+                    nutritionPredicates.add(cb.le(nutritionRoot.get("carbsG"), criteria.maxCarbsG()));
+                }
+                if (criteria.maxFatG() != null) {
+                    nutritionPredicates.add(cb.isNotNull(nutritionRoot.get("fatG")));
+                    nutritionPredicates.add(cb.le(nutritionRoot.get("fatG"), criteria.maxFatG()));
+                }
+                nutritionSubquery.where(nutritionPredicates.toArray(Predicate[]::new));
                 predicates.add(cb.exists(nutritionSubquery));
             }
 
@@ -173,6 +207,18 @@ public final class RecipeSpecifications {
 
             return cb.and(predicates.toArray(Predicate[]::new));
         };
+    }
+
+    private static Predicate hasAnyNonNullNutritionValue(CriteriaBuilder cb, Root<RecipeNutrition> nutritionRoot) {
+        return cb.or(
+                cb.isNotNull(nutritionRoot.get("calories")),
+                cb.isNotNull(nutritionRoot.get("proteinG")),
+                cb.isNotNull(nutritionRoot.get("carbsG")),
+                cb.isNotNull(nutritionRoot.get("fatG")),
+                cb.isNotNull(nutritionRoot.get("fiberG")),
+                cb.isNotNull(nutritionRoot.get("sugarG")),
+                cb.isNotNull(nutritionRoot.get("sodiumMg"))
+        );
     }
 
     private static UUID parseUuidOrNull(String candidate) {

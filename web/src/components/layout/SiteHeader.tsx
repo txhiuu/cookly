@@ -16,15 +16,18 @@ function HeaderControlsFallback() {
 export function SiteHeader() {
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-surface/92 backdrop-blur-sm">
-      <Container className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3.5">
-        <div className="flex min-w-0 flex-col gap-0.5 xl:flex-row xl:items-baseline xl:gap-3">
+      <Container
+        size="wide"
+        className="flex flex-wrap items-center justify-between gap-x-2.5 gap-y-2 py-2.5 lg:flex-nowrap xl:gap-x-3"
+      >
+        <div className="flex min-w-0 shrink-0 flex-col gap-0.5">
           <Link
             href="/"
             className="font-serif text-2xl font-semibold tracking-tight text-text-primary transition-colors hover:text-sage-ink"
           >
             COOKLY
           </Link>
-          <p className="truncate text-xs text-text-muted sm:text-sm lg:hidden xl:block">
+          <p className="truncate text-xs leading-tight text-text-muted lg:hidden xl:block">
             Mỗi món ngon – Một câu chuyện
           </p>
         </div>

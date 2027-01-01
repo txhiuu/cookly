@@ -96,6 +96,10 @@ class RecipePublicControllerTest {
                         .param("difficulty", "MEDIUM")
                         .param("maxCookTime", "45")
                         .param("maxCalories", "600")
+                        .param("minProteinG", "20.5")
+                        .param("maxCarbsG", "40")
+                        .param("maxFatG", "15")
+                        .param("hasNutrition", "true")
                         .param("tag", "bua-sang")
                         .param("status", "DRAFT")
                         .param("page", "0")
@@ -116,6 +120,10 @@ class RecipePublicControllerTest {
         assertThat(criteria.difficulty()).isEqualTo(RecipeDifficulty.MEDIUM);
         assertThat(criteria.maxCookTime()).isEqualTo(45);
         assertThat(criteria.maxCalories()).isEqualTo(600);
+        assertThat(criteria.minProteinG()).isEqualByComparingTo("20.5");
+        assertThat(criteria.maxCarbsG()).isEqualByComparingTo("40");
+        assertThat(criteria.maxFatG()).isEqualByComparingTo("15");
+        assertThat(criteria.hasNutrition()).isTrue();
         assertThat(criteria.tag()).isEqualTo("bua-sang");
         // Client-supplied ?status=DRAFT must never reach searchPublishedRecipes
         assertThat(criteria.status()).isNull();
@@ -126,6 +134,17 @@ class RecipePublicControllerTest {
         mockMvc.perform(get("/api/v1/recipes").param("sort", "deletedAt,asc"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errorCode").value("BAD_REQUEST"));
+
+        var listMethod = RecipePublicController.class.getMethod(
+                "listPublishedRecipes",
+                String.class, String.class, RecipeDifficulty.class, Integer.class, Integer.class,
+                BigDecimal.class, BigDecimal.class, BigDecimal.class, Boolean.class, String.class,
+                int.class, int.class, CooklyUserPrincipal.class, HttpServletRequest.class
+        );
+        var paramAnns = listMethod.getParameterAnnotations();
+        assertThat(java.util.Arrays.stream(paramAnns[5]).anyMatch(jakarta.validation.constraints.DecimalMin.class::isInstance)).isTrue();
+        assertThat(java.util.Arrays.stream(paramAnns[6]).anyMatch(jakarta.validation.constraints.DecimalMin.class::isInstance)).isTrue();
+        assertThat(java.util.Arrays.stream(paramAnns[7]).anyMatch(jakarta.validation.constraints.DecimalMin.class::isInstance)).isTrue();
     }
 
     @Test
@@ -140,6 +159,7 @@ class RecipePublicControllerTest {
         );
 
         when(recipeService.getPublishedRecipeDetail("pho-bo")).thenReturn(detail);
+        when(recipeService.getPublishedRecipeDetail("pho-bo", ownerId)).thenReturn(detail);
         when(recipeService.getPublishedRecipeDetail("missing-slug")).thenThrow(new ResourceNotFoundException("Recipe not found"));
         when(recipeService.getUserRecipeDetail(recipeId, ownerId)).thenReturn(detail);
 
@@ -167,10 +187,11 @@ class RecipePublicControllerTest {
                 .andExpect(jsonPath("$.data.id").value(recipeId.toString()));
         verify(recipeService).getUserRecipeDetail(recipeId, ownerId);
 
-        // Slug lookup even when authenticated routes to public published lookup to prevent private slug probing
+        // Slug lookup even when authenticated routes to public published lookup (passing viewer ID for hydration) to prevent private slug probing
         mockMvc.perform(get("/api/v1/recipes/pho-bo"))
                 .andExpect(status().isOk());
-        verify(recipeService, org.mockito.Mockito.times(2)).getPublishedRecipeDetail("pho-bo");
+        verify(recipeService).getPublishedRecipeDetail("pho-bo");
+        verify(recipeService).getPublishedRecipeDetail("pho-bo", ownerId);
     }
 
     @Test
@@ -195,7 +216,9 @@ class RecipePublicControllerTest {
                         RecipeDifficulty.EASY, 5, 5, 10, 1, RecipeStatus.PUBLISHED,
                         RecipeSourceType.MANUAL, null, null, List.of(), Instant.now(), null, Instant.now(), Instant.now(), 0L, false
                 ),
-                1, 1, 0, new BigDecimal("1.0000"), List.of("Trứng gà"), List.of()
+                1, 1, 0, new BigDecimal("1.0000"), List.of("Trứng gà"), List.of(),
+                List.of(new com.cookly.recipe.dto.AliasResolutionItem("Trứng ta", recipeId, "Trứng gà", "Trứng ta")),
+                List.of("Nấm truffle hiếm")
         );
         when(recipeService.smartSearchPublishedRecipes(any(SmartIngredientSearchRequest.class), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(match), PageRequest.of(0, 20), 1));
@@ -205,11 +228,24 @@ class RecipePublicControllerTest {
                         .content("{\"ingredientNames\":[\"Trứng gà\"]}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].matchedCount").value(1))
+                .andExpect(jsonPath("$.data[0].resolvedByAliases[0].canonicalName").value("Trứng gà"))
+                .andExpect(jsonPath("$.data[0].unrecognizedInputs[0]").value("Nấm truffle hiếm"))
                 .andExpect(jsonPath("$.meta.totalElements").value(1));
 
         InOrder order = inOrder(recipeRateLimitGuard, recipeService);
         order.verify(recipeRateLimitGuard).guardSmartIngredientSearch(any(HttpServletRequest.class));
         order.verify(recipeService).smartSearchPublishedRecipes(any(SmartIngredientSearchRequest.class), eq(PageRequest.of(0, 20)));
+
+        var smartMethod = RecipePublicController.class.getMethod(
+                "smartSearchPublishedRecipes",
+                SmartIngredientSearchRequest.class, int.class, int.class, CooklyUserPrincipal.class, HttpServletRequest.class
+        );
+        jakarta.validation.constraints.Max maxSizeAnn = java.util.Arrays.stream(smartMethod.getParameterAnnotations()[2])
+                .filter(jakarta.validation.constraints.Max.class::isInstance)
+                .map(jakarta.validation.constraints.Max.class::cast)
+                .findFirst()
+                .orElseThrow();
+        assertThat(maxSizeAnn.value()).isEqualTo(50L);
 
         // Invalid empty smart search body rejected 400
         mockMvc.perform(post("/api/v1/recipes/search/smart-ingredients")

@@ -11,6 +11,9 @@ export const INGREDIENT_LIMITS = {
   groupMax: 60,
   unitMax: 30,
   allowedUnitsMax: 30,
+  aliasesMax: 30,
+  aliasMin: 2,
+  aliasMax: 120,
   imageUrlMax: 2048,
   imagePublicIdMax: 255,
   searchKeywordMin: 2,
@@ -208,6 +211,129 @@ export function tryAddAllowedUnit(
   };
 }
 
+export function validateSingleAliasText(rawAlias: string): {
+  valid: boolean;
+  normalizedDisplay: string;
+  normalizedSearchKey: string;
+  errorMessage?: string;
+} {
+  const normalizedDisplay = collapseIngredientWhitespace(rawAlias);
+  if (!normalizedDisplay) {
+    return {
+      valid: false,
+      normalizedDisplay: "",
+      normalizedSearchKey: "",
+      errorMessage: "Tên đồng nghĩa không được để trống.",
+    };
+  }
+  if (
+    normalizedDisplay.length < INGREDIENT_LIMITS.aliasMin ||
+    normalizedDisplay.length > INGREDIENT_LIMITS.aliasMax
+  ) {
+    return {
+      valid: false,
+      normalizedDisplay,
+      normalizedSearchKey: "",
+      errorMessage: `Mỗi tên đồng nghĩa phải từ ${INGREDIENT_LIMITS.aliasMin} đến ${INGREDIENT_LIMITS.aliasMax} ký tự.`,
+    };
+  }
+  if (containsHtmlMarkup(normalizedDisplay)) {
+    return {
+      valid: false,
+      normalizedDisplay,
+      normalizedSearchKey: "",
+      errorMessage: "Tên đồng nghĩa không được chứa mã HTML hoặc script.",
+    };
+  }
+  const normalizedSearchKey = deriveNormalizedNamePreview(normalizedDisplay);
+  if (
+    !normalizedSearchKey ||
+    normalizedSearchKey.length > INGREDIENT_LIMITS.aliasMax
+  ) {
+    return {
+      valid: false,
+      normalizedDisplay,
+      normalizedSearchKey: "",
+      errorMessage:
+        "Tên đồng nghĩa phải chứa chữ cái hoặc chữ số hợp lệ trong phạm vi 120 ký tự.",
+    };
+  }
+  return { valid: true, normalizedDisplay, normalizedSearchKey };
+}
+
+/**
+ * Deduplicates ingredient aliases by Backend normalized key while dropping entries matching own canonical name.
+ */
+export function normalizeIngredientAliases(
+  rawAliases: readonly string[] = [],
+  rawCanonicalName = "",
+): string[] {
+  const ownNorm = deriveNormalizedNamePreview(
+    collapseIngredientWhitespace(rawCanonicalName),
+  );
+  const dedup = new Map<string, string>();
+  for (const item of rawAliases) {
+    const check = validateSingleAliasText(item);
+    if (!check.valid) continue;
+    if (ownNorm && check.normalizedSearchKey === ownNorm) continue;
+    if (!dedup.has(check.normalizedSearchKey)) {
+      dedup.set(check.normalizedSearchKey, check.normalizedDisplay);
+    }
+    if (dedup.size >= INGREDIENT_LIMITS.aliasesMax) {
+      break;
+    }
+  }
+  return Array.from(dedup.values());
+}
+
+export function tryAddIngredientAlias(
+  rawCandidate: string,
+  currentAliases: readonly string[],
+  rawCanonicalName: string,
+): { ok: true; aliases: string[] } | { ok: false; errorMessage: string } {
+  const check = validateSingleAliasText(rawCandidate);
+  if (!check.valid) {
+    return {
+      ok: false,
+      errorMessage: check.errorMessage ?? "Tên đồng nghĩa không hợp lệ.",
+    };
+  }
+
+  const ownNorm = deriveNormalizedNamePreview(
+    collapseIngredientWhitespace(rawCanonicalName),
+  );
+  if (ownNorm && check.normalizedSearchKey === ownNorm) {
+    return {
+      ok: false,
+      errorMessage: `Tên đồng nghĩa "${check.normalizedDisplay}" trùng với tên chính của nguyên liệu sau chuẩn hóa.`,
+    };
+  }
+
+  const existing = normalizeIngredientAliases(currentAliases, rawCanonicalName);
+  if (
+    existing.some(
+      (item) => deriveNormalizedNamePreview(item) === check.normalizedSearchKey,
+    )
+  ) {
+    return {
+      ok: false,
+      errorMessage: `Tên đồng nghĩa "${check.normalizedDisplay}" đã có trong danh sách (trùng sau chuẩn hóa "${check.normalizedSearchKey}").`,
+    };
+  }
+
+  if (existing.length >= INGREDIENT_LIMITS.aliasesMax) {
+    return {
+      ok: false,
+      errorMessage: `Tối đa ${INGREDIENT_LIMITS.aliasesMax} tên đồng nghĩa.`,
+    };
+  }
+
+  return {
+    ok: true,
+    aliases: [...existing, check.normalizedDisplay],
+  };
+}
+
 export const adminIngredientFormSchema = z.object({
   code: z
     .string()
@@ -291,6 +417,19 @@ export const adminIngredientFormSchema = z.object({
 
   active: z.boolean(),
 
+  aliases: z
+    .array(z.string())
+    .default([])
+    .refine((aliases) => aliases.length <= INGREDIENT_LIMITS.aliasesMax, {
+      message: `Danh sách tên đồng nghĩa tối đa ${INGREDIENT_LIMITS.aliasesMax} mục.`,
+    })
+    .refine(
+      (aliases) => aliases.every((item) => validateSingleAliasText(item).valid),
+      {
+        message: `Mỗi tên đồng nghĩa phải từ ${INGREDIENT_LIMITS.aliasMin} đến ${INGREDIENT_LIMITS.aliasMax} ký tự chữ/số và không chứa HTML.`,
+      },
+    ),
+
   imageUrl: z
     .string()
     .transform((val) => val.trim())
@@ -341,6 +480,10 @@ export function buildIngredientFormDefaults(
       ingredient.allowedUnits,
     ),
     active: ingredient.active,
+    aliases: normalizeIngredientAliases(
+      ingredient.aliases ?? [],
+      ingredient.name,
+    ),
     imageUrl: ingredient.imageUrl ?? "",
     imagePublicId: ingredient.imagePublicId ?? null,
   };
@@ -359,6 +502,10 @@ export function toIngredientUpsertPayload(
       `Danh sách đơn vị cho phép tối đa ${INGREDIENT_LIMITS.allowedUnitsMax} phần tử.`,
     );
   }
+  const normalizedAliases = normalizeIngredientAliases(
+    parsed.aliases ?? [],
+    parsed.name,
+  );
 
   return {
     code: parsed.code,
@@ -371,5 +518,6 @@ export function toIngredientUpsertPayload(
       ? parsed.imagePublicId.trim()
       : null,
     active: parsed.active,
+    aliases: normalizedAliases,
   };
 }

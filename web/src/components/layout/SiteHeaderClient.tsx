@@ -1,9 +1,10 @@
 "use client";
 
-import { LogOut, Search } from "lucide-react";
+import { Bookmark, LogOut, Search } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -27,6 +28,11 @@ const HEADER_NAV_ITEMS: readonly HeaderNavItem[] = [
     href: "/explore",
   },
   {
+    id: "community",
+    label: "Cộng đồng",
+    href: "/community",
+  },
+  {
     id: "categories",
     label: "Danh mục món ăn",
     href: null,
@@ -35,8 +41,12 @@ const HEADER_NAV_ITEMS: readonly HeaderNavItem[] = [
   {
     id: "meal-planner",
     label: "Thực đơn",
-    href: null,
-    upcomingHint: "Ra mắt ở Batch 05",
+    href: "/meal-planner",
+  },
+  {
+    id: "shopping-lists",
+    label: "Đi chợ",
+    href: "/shopping-lists",
   },
   {
     id: "share-recipe",
@@ -137,20 +147,40 @@ export function SiteHeaderClient() {
 
     if (isAuthenticated && user) {
       const isProfileActive = pathname === "/profile";
+      const isFavoritesActive = pathname === "/favorites";
       return (
         <div
           className={cn(
-            "flex items-center gap-2.5",
-            compact && "w-full justify-between rounded-[var(--radius-control)] border border-border bg-surface-tint px-3 py-2",
+            "flex items-center gap-1.5 whitespace-nowrap",
+            compact &&
+              "w-full flex-wrap justify-between rounded-[var(--radius-control)] border border-border bg-surface-tint px-3 py-2",
           )}
         >
+          <Link
+            href="/favorites"
+            onClick={compact ? closeMobileMenu : undefined}
+            aria-current={isFavoritesActive ? "page" : undefined}
+            aria-label="Công thức đã lưu"
+            className={cn(
+              "inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-[var(--radius-control)] px-2 py-1.5 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-terracotta",
+              isFavoritesActive
+                ? "bg-sage-tint text-sage-ink"
+                : "text-text-muted hover:bg-surface-tint hover:text-text-primary",
+            )}
+          >
+            <Bookmark className="h-4 w-4 shrink-0 text-sage-ink" aria-hidden="true" />
+            <span className={compact ? undefined : "hidden 2xl:inline"}>
+              Đã lưu
+            </span>
+          </Link>
+
           <Link
             href="/profile"
             onClick={compact ? closeMobileMenu : undefined}
             aria-current={isProfileActive ? "page" : undefined}
             aria-label={`Hồ sơ cá nhân của ${user.fullName}`}
             className={cn(
-              "flex min-w-0 items-center gap-2 rounded-[var(--radius-control)] px-1.5 py-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-terracotta",
+              "flex min-h-11 min-w-0 items-center gap-2 rounded-[var(--radius-control)] px-1.5 py-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-terracotta",
               isProfileActive ? "bg-sage-tint/70" : "hover:bg-surface-tint",
             )}
           >
@@ -171,7 +201,12 @@ export function SiteHeaderClient() {
                 {getInitials(user.fullName)}
               </span>
             )}
-            <span className="max-w-32 truncate text-sm font-medium text-text-primary">
+            <span
+              className={cn(
+                "truncate text-sm font-medium text-text-primary",
+                compact ? "max-w-40" : "hidden max-w-24 xl:inline",
+              )}
+            >
               {user.fullName}
             </span>
           </Link>
@@ -179,6 +214,7 @@ export function SiteHeaderClient() {
           <Button
             variant="ghost"
             size="sm"
+            className="min-h-11 whitespace-nowrap"
             onClick={() => void handleLogout()}
             isLoading={isLoggingOut}
             loadingLabel="Đang thoát..."
@@ -204,7 +240,7 @@ export function SiteHeaderClient() {
             variant: "outline",
             size: "sm",
             fullWidth: compact,
-            className: "h-9.5 whitespace-nowrap",
+            className: "min-h-11 whitespace-nowrap",
           })}
         >
           Đăng nhập
@@ -216,7 +252,7 @@ export function SiteHeaderClient() {
             variant: "primary",
             size: "sm",
             fullWidth: compact,
-            className: "h-9.5 whitespace-nowrap",
+            className: "min-h-11 whitespace-nowrap",
           })}
         >
           Đăng ký
@@ -230,18 +266,21 @@ export function SiteHeaderClient() {
       {/* Desktop Single-Row Navigation (lg+ / 1440px target) */}
       <nav
         aria-label="Điều hướng chính"
-        className="hidden lg:flex lg:items-center lg:gap-1"
+        className="hidden min-w-0 lg:flex lg:items-center lg:gap-0.5"
       >
         {HEADER_NAV_ITEMS.map((item) => {
           if (item.href) {
-            const isActive = pathname === item.href;
+            const isActive =
+              item.href === "/"
+                ? pathname === "/"
+                : pathname === item.href || pathname.startsWith(`${item.href}/`);
             return (
               <Link
                 key={item.id}
                 href={item.href}
                 aria-current={isActive ? "page" : undefined}
                 className={cn(
-                  "rounded-[var(--radius-control)] px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors",
+                  "rounded-[var(--radius-control)] px-1.5 py-2 text-[13px] font-medium whitespace-nowrap transition-colors xl:px-2 xl:text-[13px] 2xl:px-2.5 2xl:text-sm",
                   isActive
                     ? "bg-sage-tint text-sage-ink"
                     : "text-text-primary hover:bg-surface-tint",
@@ -260,7 +299,7 @@ export function SiteHeaderClient() {
               aria-disabled="true"
               aria-label={`${item.label} (Sắp ra mắt)`}
               title={item.upcomingHint ?? "Tính năng sắp ra mắt"}
-              className="inline-flex cursor-not-allowed items-center gap-1 rounded-[var(--radius-control)] px-2.5 py-2 text-sm font-medium whitespace-nowrap text-text-muted/85"
+              className="inline-flex cursor-not-allowed items-center gap-1 rounded-[var(--radius-control)] px-1.5 py-2 text-[13px] font-medium whitespace-nowrap text-text-muted/85 xl:px-2 xl:text-[13px] 2xl:px-2.5 2xl:text-sm"
             >
               <span>{item.label}</span>
             </button>
@@ -269,30 +308,35 @@ export function SiteHeaderClient() {
       </nav>
 
       {/* Right Action Cluster */}
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex shrink-0 items-center gap-1.5">
         <IconButton
           preset="search"
-          size="sm"
+          size="md"
           variant="surface"
           aria-label="Chuyển tới thanh tìm kiếm công thức"
+          className="h-11 w-11"
           onClick={handleSearchTrigger}
         />
 
-        <div className="hidden min-h-9.5 items-center lg:flex">
+        {isAuthenticated && user && (
+          <NotificationBell onBeforeNavigate={closeMobileMenu} />
+        )}
+
+        <div className="hidden min-h-11 items-center lg:flex">
           {renderAuthControl(false)}
         </div>
 
         <IconButton
           ref={toggleButtonRef}
           preset={mobileMenuOpen ? "close" : "menu"}
-          size="sm"
+          size="md"
           variant="surface"
           aria-label={
             mobileMenuOpen ? "Đóng menu điều hướng" : "Mở menu điều hướng"
           }
           aria-expanded={mobileMenuOpen}
           aria-controls={mobileNavId}
-          className="lg:hidden"
+          className="h-11 w-11 lg:hidden"
           onClick={() => setMobileMenuOpen((prev) => !prev)}
         />
       </div>
@@ -310,7 +354,11 @@ export function SiteHeaderClient() {
           <nav aria-label="Liên kết chính" className="flex flex-col gap-1">
             {HEADER_NAV_ITEMS.map((item, idx) => {
               if (item.href) {
-                const isActive = pathname === item.href;
+                const isActive =
+                  item.href === "/"
+                    ? pathname === "/"
+                    : pathname === item.href ||
+                      pathname.startsWith(`${item.href}/`);
                 return (
                   <Link
                     key={item.id}
@@ -319,7 +367,7 @@ export function SiteHeaderClient() {
                     aria-current={isActive ? "page" : undefined}
                     onClick={closeMobileMenu}
                     className={cn(
-                      "flex min-h-10.5 items-center justify-between rounded-[var(--radius-control)] px-3 py-2 text-sm font-medium transition-colors",
+                      "flex min-h-11 items-center justify-between rounded-[var(--radius-control)] px-3 py-2 text-sm font-medium transition-colors",
                       isActive
                         ? "bg-sage-tint text-sage-ink"
                         : "text-text-primary hover:bg-surface-tint",
@@ -337,7 +385,7 @@ export function SiteHeaderClient() {
                   disabled
                   aria-disabled="true"
                   aria-label={`${item.label} (Sắp ra mắt)`}
-                  className="flex min-h-10.5 cursor-not-allowed items-center justify-between rounded-[var(--radius-control)] px-3 py-2 text-left text-sm font-medium text-text-muted/85"
+                  className="flex min-h-11 cursor-not-allowed items-center justify-between rounded-[var(--radius-control)] px-3 py-2 text-left text-sm font-medium text-text-muted/85"
                 >
                   <span>{item.label}</span>
                   <Badge variant="neutral">Sắp ra mắt</Badge>
@@ -347,10 +395,26 @@ export function SiteHeaderClient() {
           </nav>
 
           <div className="mt-3 flex flex-col gap-2 border-t border-border pt-3">
+            {isAuthenticated && user && (
+              <Link
+                href="/notifications"
+                onClick={closeMobileMenu}
+                aria-current={pathname === "/notifications" ? "page" : undefined}
+                className={cn(
+                  "flex min-h-11 items-center justify-between rounded-[var(--radius-control)] px-3 py-2 text-sm font-medium transition-colors",
+                  pathname === "/notifications"
+                    ? "bg-sage-tint text-sage-ink"
+                    : "text-text-primary hover:bg-surface-tint",
+                )}
+              >
+                <span>Trung tâm thông báo</span>
+              </Link>
+            )}
             <Button
               variant="outline"
               size="sm"
               fullWidth
+              className="min-h-11"
               leftIcon={<Search className="h-4 w-4" />}
               onClick={handleSearchTrigger}
             >

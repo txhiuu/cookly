@@ -70,12 +70,13 @@ public interface IngredientRepository extends JpaRepository<Ingredient, UUID>, J
     Set<String> findReferencedImagePublicIds(@Param("publicIds") Collection<String> publicIds);
 
     /**
-     * Autocomplete and accent-insensitive fuzzy search backed by PostgreSQL {@code pg_trgm}.
+     * Autocomplete and accent-insensitive fuzzy search backed by PostgreSQL {@code pg_trgm}
+     * across both master ingredient canonical names/codes and active {@code ingredient_terms} aliases.
      * Callers pass an empty string {@code ""} for {@code groupFilter} when unfiltered to prevent untyped null SQL parameters.
      */
     @Query(
             value = """
-                    SELECT *
+                    SELECT i.*
                     FROM ingredients i
                     WHERE i.deleted_at IS NULL
                       AND (:activeOnly = FALSE OR i.is_active = TRUE)
@@ -84,17 +85,51 @@ public interface IngredientRepository extends JpaRepository<Ingredient, UUID>, J
                             LOWER(i.normalized_name) LIKE CONCAT('%', :escapedNameLike, '%') ESCAPE '\\'
                             OR LOWER(i.code) LIKE CONCAT('%', :escapedCodeLike, '%') ESCAPE '\\'
                             OR similarity(LOWER(i.normalized_name), :normalizedQuery) >= :minSimilarity
+                            OR EXISTS (
+                                SELECT 1
+                                FROM ingredient_terms it
+                                WHERE it.ingredient_id = i.id
+                                  AND it.deleted_at IS NULL
+                                  AND it.term_type = 'ALIAS'
+                                  AND (
+                                        LOWER(it.normalized_term) LIKE CONCAT('%', :escapedNameLike, '%') ESCAPE '\\'
+                                        OR similarity(LOWER(it.normalized_term), :normalizedQuery) >= :minSimilarity
+                                  )
+                            )
                       )
                     ORDER BY
                       CASE
                         WHEN LOWER(i.normalized_name) = :normalizedQuery THEN 0
                         WHEN LOWER(i.code) = :rawLowerQuery THEN 1
-                        WHEN LOWER(i.normalized_name) LIKE CONCAT(:escapedNameLike, '%') ESCAPE '\\' THEN 2
-                        WHEN LOWER(i.normalized_name) LIKE CONCAT('%', :escapedNameLike, '%') ESCAPE '\\' THEN 3
-                        WHEN LOWER(i.code) LIKE CONCAT('%', :escapedCodeLike, '%') ESCAPE '\\' THEN 4
-                        ELSE 5
+                        WHEN EXISTS (
+                            SELECT 1 FROM ingredient_terms it
+                            WHERE it.ingredient_id = i.id
+                              AND it.deleted_at IS NULL
+                              AND it.term_type = 'ALIAS'
+                              AND LOWER(it.normalized_term) = :normalizedQuery
+                        ) THEN 2
+                        WHEN LOWER(i.normalized_name) LIKE CONCAT(:escapedNameLike, '%') ESCAPE '\\' THEN 3
+                        WHEN LOWER(i.normalized_name) LIKE CONCAT('%', :escapedNameLike, '%') ESCAPE '\\' THEN 4
+                        WHEN LOWER(i.code) LIKE CONCAT('%', :escapedCodeLike, '%') ESCAPE '\\' THEN 5
+                        WHEN EXISTS (
+                            SELECT 1 FROM ingredient_terms it
+                            WHERE it.ingredient_id = i.id
+                              AND it.deleted_at IS NULL
+                              AND it.term_type = 'ALIAS'
+                              AND LOWER(it.normalized_term) LIKE CONCAT('%', :escapedNameLike, '%') ESCAPE '\\'
+                        ) THEN 6
+                        ELSE 7
                       END ASC,
-                      similarity(LOWER(i.normalized_name), :normalizedQuery) DESC,
+                      GREATEST(
+                        similarity(LOWER(i.normalized_name), :normalizedQuery),
+                        COALESCE((
+                            SELECT MAX(similarity(LOWER(it.normalized_term), :normalizedQuery))
+                            FROM ingredient_terms it
+                            WHERE it.ingredient_id = i.id
+                              AND it.deleted_at IS NULL
+                              AND it.term_type = 'ALIAS'
+                        ), 0.0)
+                      ) DESC,
                       i.name ASC
                     """,
             countQuery = """
@@ -107,6 +142,17 @@ public interface IngredientRepository extends JpaRepository<Ingredient, UUID>, J
                             LOWER(i.normalized_name) LIKE CONCAT('%', :escapedNameLike, '%') ESCAPE '\\'
                             OR LOWER(i.code) LIKE CONCAT('%', :escapedCodeLike, '%') ESCAPE '\\'
                             OR similarity(LOWER(i.normalized_name), :normalizedQuery) >= :minSimilarity
+                            OR EXISTS (
+                                SELECT 1
+                                FROM ingredient_terms it
+                                WHERE it.ingredient_id = i.id
+                                  AND it.deleted_at IS NULL
+                                  AND it.term_type = 'ALIAS'
+                                  AND (
+                                        LOWER(it.normalized_term) LIKE CONCAT('%', :escapedNameLike, '%') ESCAPE '\\'
+                                        OR similarity(LOWER(it.normalized_term), :normalizedQuery) >= :minSimilarity
+                                  )
+                            )
                       )
                     """,
             nativeQuery = true

@@ -58,6 +58,10 @@ public interface RecipeService {
 
     RecipeDetailResponse getPublishedRecipeDetail(String slugOrId);
 
+    default RecipeDetailResponse getPublishedRecipeDetail(String slugOrId, UUID viewerUserId) {
+        return getPublishedRecipeDetail(slugOrId);
+    }
+
     RecipeDetailResponse getUserRecipeDetail(UUID recipeId, UUID currentUserId);
 
     RecipeDetailResponse getAdminRecipeDetail(UUID recipeId);
@@ -65,6 +69,14 @@ public interface RecipeService {
     CookingModeResponse getCookingMode(UUID recipeId);
 
     Page<RecipeSummaryResponse> searchPublishedRecipes(RecipeSearchCriteria criteria, Pageable pageable);
+
+    default Page<RecipeSummaryResponse> searchPublishedRecipes(
+            RecipeSearchCriteria criteria,
+            Pageable pageable,
+            UUID viewerUserId
+    ) {
+        return searchPublishedRecipes(criteria, pageable);
+    }
 
     Page<RecipeSummaryResponse> searchAdminRecipes(RecipeSearchCriteria criteria, Pageable pageable);
 
@@ -75,4 +87,12 @@ public interface RecipeService {
     List<RecipeSummaryResponse> getOldestPendingReviewRecipes(int limit);
 
     Page<SmartIngredientSearchResult> smartSearchPublishedRecipes(SmartIngredientSearchRequest request, Pageable pageable);
+
+    default Page<SmartIngredientSearchResult> smartSearchPublishedRecipes(
+            SmartIngredientSearchRequest request,
+            Pageable pageable,
+            UUID viewerUserId
+    ) {
+        return smartSearchPublishedRecipes(request, pageable);
+    }
 }

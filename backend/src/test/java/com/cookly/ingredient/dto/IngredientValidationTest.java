@@ -102,6 +102,42 @@ class IngredientValidationTest {
                 .collect(Collectors.toSet());
 
         assertThat(responseFields).doesNotContain("deletedAt");
+        assertThat(responseFields).contains("aliases");
         assertThat(summaryFields).doesNotContain("deletedAt", "imagePublicId", "active", "normalizedName");
+        assertThat(summaryFields).contains("aliases");
+    }
+
+    @Test
+    void shouldValidateAliasSizeAndItemLengthConstraints() {
+        List<String> thirtyOneAliases = java.util.stream.IntStream.rangeClosed(1, 31)
+                .mapToObj(i -> "Alias " + i)
+                .toList();
+        CreateIngredientRequest invalid = new CreateIngredientRequest(
+                "ING_DUA",
+                "Dứa",
+                "FRUIT",
+                "quả",
+                List.of("quả"),
+                null,
+                null,
+                true,
+                thirtyOneAliases
+        );
+        assertThat(validator.validate(invalid))
+                .anyMatch(v -> v.getPropertyPath().toString().equals("aliases"));
+
+        CreateIngredientRequest shortAlias = new CreateIngredientRequest(
+                "ING_DUA",
+                "Dứa",
+                "FRUIT",
+                "quả",
+                List.of("quả"),
+                null,
+                null,
+                true,
+                List.of("a")
+        );
+        assertThat(validator.validate(shortAlias))
+                .anyMatch(v -> v.getPropertyPath().toString().startsWith("aliases"));
     }
 }

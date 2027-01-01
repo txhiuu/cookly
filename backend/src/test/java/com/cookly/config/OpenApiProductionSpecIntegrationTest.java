@@ -206,6 +206,17 @@ class OpenApiProductionSpecIntegrationTest {
         assertThat(smartSearchPost.path("responses").has("429")).isTrue();
         assertThat(smartSearchPost.path("responses").path("429").path("description").asString("")).contains("Retry-After");
 
+        JsonNode publicListGet = paths.path("/api/v1/recipes").path("get");
+        assertThat(publicListGet.path("parameters").toString())
+                .contains("maxCalories")
+                .contains("minProteinG")
+                .contains("maxCarbsG")
+                .contains("maxFatG")
+                .contains("hasNutrition");
+        assertThat(root.path("components").path("schemas").path("IngredientResponse").path("properties").has("aliases")).isTrue();
+        assertThat(root.path("components").path("schemas").path("SmartIngredientSearchResult").path("properties").has("resolvedByAliases")).isTrue();
+        assertThat(root.path("components").path("schemas").path("SmartIngredientSearchResult").path("properties").has("unrecognizedInputs")).isTrue();
+
         // Authenticated USER Recipe write endpoints MUST require bearerAuth and document 401/403/429
         JsonNode createUserRecipeOp = paths.path("/api/v1/recipes").path("post");
         assertThat(createUserRecipeOp.path("security").toString()).contains("bearerAuth");
@@ -377,6 +388,135 @@ class OpenApiProductionSpecIntegrationTest {
             assertThat(itemOp.path("responses").has("403")).isTrue();
             assertThat(itemOp.path("responses").has("404")).isTrue();
         }
+
+        // Recipe Reviews & 2-Level Comments (WP05-5.1A): public GETs without bearerAuth; Bearer + 429 on mutations
+        for (String publicInteractionGetPath : java.util.List.of(
+                "/api/v1/recipes/{recipeId}/reviews",
+                "/api/v1/recipes/{recipeId}/comments"
+        )) {
+            JsonNode getOp = paths.path(publicInteractionGetPath).path("get");
+            assertThat(getOp.isMissingNode()).isFalse();
+            assertThat(getOp.path("security").isMissingNode() || getOp.path("security").isEmpty()).isTrue();
+            assertThat(getOp.path("responses").has("400")).isTrue();
+            assertThat(getOp.path("responses").has("404")).isTrue();
+        }
+
+        for (java.util.List<String> protectedInteractionMutation : java.util.List.of(
+                java.util.List.of("/api/v1/recipes/{recipeId}/reviews", "post"),
+                java.util.List.of("/api/v1/recipes/{recipeId}/reviews/me", "put"),
+                java.util.List.of("/api/v1/recipes/{recipeId}/reviews/me", "delete"),
+                java.util.List.of("/api/v1/recipes/{recipeId}/comments", "post"),
+                java.util.List.of("/api/v1/comments/{commentId}", "put"),
+                java.util.List.of("/api/v1/comments/{commentId}", "delete")
+        )) {
+            JsonNode mutOp = paths.path(protectedInteractionMutation.get(0)).path(protectedInteractionMutation.get(1));
+            assertThat(mutOp.isMissingNode()).isFalse();
+            assertThat(mutOp.path("security").toString()).contains("bearerAuth");
+            assertThat(mutOp.path("responses").has("401")).isTrue();
+            assertThat(mutOp.path("responses").has("403")).isTrue();
+            assertThat(mutOp.path("responses").has("429")).isTrue();
+            assertThat(mutOp.path("responses").path("429").path("description").asString("")).contains("Retry-After");
+        }
+
+        // Community Showcase, Content Reports & Admin Moderation (WP05-5.1B)
+        for (String publicCommunityGetPath : java.util.List.of(
+                "/api/v1/community/posts",
+                "/api/v1/community/posts/{postId}",
+                "/api/v1/community/posts/{postId}/comments"
+        )) {
+            JsonNode getOp = paths.path(publicCommunityGetPath).path("get");
+            assertThat(getOp.isMissingNode()).isFalse();
+            assertThat(getOp.path("security").isMissingNode() || getOp.path("security").isEmpty()).isTrue();
+        }
+
+        for (java.util.List<String> rateLimitedCommunityOrReportOp : java.util.List.of(
+                java.util.List.of("/api/v1/community/posts", "post"),
+                java.util.List.of("/api/v1/community/posts/{postId}", "put"),
+                java.util.List.of("/api/v1/community/posts/{postId}", "delete"),
+                java.util.List.of("/api/v1/community/posts/{postId}/comments", "post"),
+                java.util.List.of("/api/v1/community/comments/{commentId}", "put"),
+                java.util.List.of("/api/v1/community/comments/{commentId}", "delete"),
+                java.util.List.of("/api/v1/reports", "post")
+        )) {
+            JsonNode op = paths.path(rateLimitedCommunityOrReportOp.get(0)).path(rateLimitedCommunityOrReportOp.get(1));
+            assertThat(op.isMissingNode()).isFalse();
+            assertThat(op.path("security").toString()).contains("bearerAuth");
+            assertThat(op.path("responses").has("401")).isTrue();
+            assertThat(op.path("responses").has("403")).isTrue();
+            assertThat(op.path("responses").has("429")).isTrue();
+        }
+
+        for (java.util.List<String> adminModerationOp : java.util.List.of(
+                java.util.List.of("/api/v1/admin/moderation/reports", "get"),
+                java.util.List.of("/api/v1/admin/moderation/reports/{id}", "get"),
+                java.util.List.of("/api/v1/admin/moderation/reports/{id}", "patch"),
+                java.util.List.of("/api/v1/admin/moderation/reviews/{id}", "get"),
+                java.util.List.of("/api/v1/admin/moderation/reviews/{id}/restore", "patch"),
+                java.util.List.of("/api/v1/admin/moderation/reviews/{id}/moderation-logs", "get")
+        )) {
+            JsonNode op = paths.path(adminModerationOp.get(0)).path(adminModerationOp.get(1));
+            assertThat(op.isMissingNode()).isFalse();
+            assertThat(op.path("security").toString()).contains("bearerAuth");
+            assertThat(op.path("description").asString("")).contains("ROLE_ADMIN");
+            assertThat(op.path("responses").has("401")).isTrue();
+            assertThat(op.path("responses").has("403")).isTrue();
+        }
+
+        // ISO Weekly Meal Planner & Shopping Lists (WP05-5.3A)
+        for (java.util.List<String> plannerProtectedOp : java.util.List.of(
+                java.util.List.of("/api/v1/meal-plans", "get"),
+                java.util.List.of("/api/v1/meal-plans", "post"),
+                java.util.List.of("/api/v1/meal-plans/current", "get"),
+                java.util.List.of("/api/v1/meal-plans/{planId}/entries", "get"),
+                java.util.List.of("/api/v1/meal-plans/{planId}/entries/{entryId}", "patch"),
+                java.util.List.of("/api/v1/meal-plans/{planId}/entries/{entryId}", "delete"),
+                java.util.List.of("/api/v1/shopping-lists", "get"),
+                java.util.List.of("/api/v1/shopping-lists/{listId}", "get"),
+                java.util.List.of("/api/v1/shopping-lists/{listId}", "delete"),
+                java.util.List.of("/api/v1/shopping-lists/{listId}/items", "post"),
+                java.util.List.of("/api/v1/shopping-lists/{listId}/items/{itemId}", "patch"),
+                java.util.List.of("/api/v1/shopping-lists/{listId}/items/{itemId}", "delete")
+        )) {
+            JsonNode op = paths.path(plannerProtectedOp.get(0)).path(plannerProtectedOp.get(1));
+            assertThat(op.isMissingNode()).isFalse();
+            assertThat(op.path("security").toString()).contains("bearerAuth");
+            assertThat(op.path("responses").has("401")).isTrue();
+            assertThat(op.path("responses").has("403")).isTrue();
+        }
+
+        for (java.util.List<String> rateLimitedPlannerOp : java.util.List.of(
+                java.util.List.of("/api/v1/meal-plans/{planId}/slots", "put"),
+                java.util.List.of("/api/v1/shopping-lists", "post"),
+                java.util.List.of("/api/v1/shopping-lists/generate-from-meal-plan", "post"),
+                java.util.List.of("/api/v1/shopping-lists/{listId}/regenerate", "post")
+        )) {
+            JsonNode op = paths.path(rateLimitedPlannerOp.get(0)).path(rateLimitedPlannerOp.get(1));
+            assertThat(op.isMissingNode()).isFalse();
+            assertThat(op.path("security").toString()).contains("bearerAuth");
+            assertThat(op.path("responses").has("401")).isTrue();
+            assertThat(op.path("responses").has("403")).isTrue();
+            assertThat(op.path("responses").has("429")).isTrue();
+            assertThat(op.path("responses").path("429").path("description").asString("")).contains("Retry-After");
+        }
+
+        // In-App Notifications (WP05-5.4A): all endpoints require bearerAuth and document 401/403 (plus 400/404 where applicable)
+        for (java.util.List<String> notificationOpSpec : java.util.List.of(
+                java.util.List.of("/api/v1/notifications/unread-count", "get"),
+                java.util.List.of("/api/v1/notifications", "get"),
+                java.util.List.of("/api/v1/notifications/{id}/read", "patch"),
+                java.util.List.of("/api/v1/notifications/read-all", "patch")
+        )) {
+            JsonNode op = paths.path(notificationOpSpec.get(0)).path(notificationOpSpec.get(1));
+            assertThat(op.isMissingNode()).isFalse();
+            assertThat(op.path("security").toString()).contains("bearerAuth");
+            assertThat(op.path("responses").has("200")).isTrue();
+            assertThat(op.path("responses").has("401")).isTrue();
+            assertThat(op.path("responses").has("403")).isTrue();
+        }
+        assertThat(paths.path("/api/v1/notifications").path("get").path("responses").has("400")).isTrue();
+        JsonNode markReadPatch = paths.path("/api/v1/notifications/{id}/read").path("patch");
+        assertThat(markReadPatch.path("responses").has("400")).isTrue();
+        assertThat(markReadPatch.path("responses").has("404")).isTrue();
     }
 
     @Test

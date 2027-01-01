@@ -4,8 +4,8 @@ import com.cookly.auth.security.CooklyUserPrincipal;
 import com.cookly.common.dto.ApiResponse;
 import com.cookly.common.dto.ErrorResponse;
 import com.cookly.common.dto.PageMeta;
-import com.cookly.common.exception.BadRequestException;
 import com.cookly.common.exception.UnauthorizedException;
+import com.cookly.common.util.HttpPreconditionSupport;
 import com.cookly.common.util.PaginationUtils;
 import com.cookly.config.OpenApiConfig;
 import com.cookly.recipe.dto.CreateRecipeRequest;
@@ -55,8 +55,6 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.net.URI;
-import java.util.Collections;
-import java.util.Enumeration;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -505,22 +503,7 @@ public class RecipeAdminController {
     }
 
     private static String resolveIfMatchHeader(String rawHeaderValue, HttpServletRequest request) {
-        if (request != null) {
-            Enumeration<String> headerValues = request.getHeaders(HttpHeaders.IF_MATCH);
-            if (headerValues != null) {
-                List<String> values = Collections.list(headerValues);
-                if (values.size() > 1) {
-                    throw new BadRequestException(
-                            "INVALID_IF_MATCH",
-                            "Multiple If-Match headers are not allowed"
-                    );
-                }
-                if (values.size() == 1) {
-                    return values.getFirst();
-                }
-            }
-        }
-        return rawHeaderValue;
+        return HttpPreconditionSupport.resolveIfMatchHeader(rawHeaderValue, request);
     }
 
     private static UUID requireAdminId(CooklyUserPrincipal principal) {

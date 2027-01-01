@@ -58,7 +58,7 @@ public class IngredientPublicController {
             summary = "Search and autocomplete active standardized ingredients",
             description = """
                     Public (GUEST) bounded endpoint returning active, non-deleted master ingredients.
-                    - When `q` is provided (2..100 characters after trimming): normalizes Vietnamese diacritics (`đ`/`Đ` -> `d`/`D`, case-folded), escapes SQL wildcards (`%`, `_`, `\\`), ranks exact/prefix/substring matches first, and enables PostgreSQL `pg_trgm` fuzzy similarity (>= 0.2) for keywords of 3+ characters.
+                    - When `q` is provided (2..100 characters after trimming): normalizes Vietnamese diacritics (`đ`/`Đ` -> `d`/`D`, case-folded), escapes SQL wildcards (`%`, `_`, `\\`), searches canonical names, codes, and active aliases in `ingredient_terms`, ranks exact/prefix/substring matches first, and enables PostgreSQL `pg_trgm` fuzzy similarity (>= 0.2) for keywords of 3+ characters.
                     - When `q` is omitted or blank: returns a bounded paginated catalog sorted by `name` ascending (or requested allowlisted sort field).
                     """,
             parameters = {

@@ -314,7 +314,7 @@ export function AdminIngredientsView() {
               {getIngredientInitials(row)}
             </span>
           )}
-          <div className="min-w-0 max-w-[210px]">
+          <div className="min-w-0 max-w-[230px]">
             <p className="truncate font-semibold text-text-primary">{row.name}</p>
             <p
               title={`normalizedName: ${row.normalizedName}`}
@@ -322,6 +322,26 @@ export function AdminIngredientsView() {
             >
               {row.normalizedName}
             </p>
+            {row.aliases && row.aliases.length > 0 && (
+              <div
+                className="mt-1 flex flex-wrap items-center gap-1"
+                title={`Tên đồng nghĩa: ${row.aliases.join(", ")}`}
+              >
+                {row.aliases.slice(0, 2).map((alias) => (
+                  <span
+                    key={alias}
+                    className="inline-flex items-center rounded-full border border-border bg-surface-tint px-1.5 py-0.5 text-[10px] font-medium text-text-secondary"
+                  >
+                    {alias}
+                  </span>
+                ))}
+                {row.aliases.length > 2 && (
+                  <span className="inline-flex items-center rounded-full border border-border bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-text-muted tabular-nums">
+                    +{row.aliases.length - 2}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
         </div>
       ),
@@ -491,6 +511,22 @@ export function AdminIngredientsView() {
             </code>
             <Badge variant={groupInfo.badgeVariant}>{groupInfo.label}</Badge>
           </div>
+
+          {row.aliases && row.aliases.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-semibold text-text-muted">
+                Tên khác:
+              </span>
+              {row.aliases.map((alias) => (
+                <span
+                  key={alias}
+                  className="inline-flex items-center rounded-full border border-border bg-surface px-2 py-0.5 text-xs text-text-secondary"
+                >
+                  {alias}
+                </span>
+              ))}
+            </div>
+          )}
 
           <div className="space-y-1.5 rounded-[var(--radius-control)] border border-border bg-surface p-2.5">
             <p className="text-[11px] font-bold tracking-wider uppercase text-text-secondary">

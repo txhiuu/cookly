@@ -196,6 +196,7 @@ export type IngredientFormFieldName =
   | "ingredientGroup"
   | "defaultUnit"
   | "allowedUnits"
+  | "aliases"
   | "active"
   | "imageUrl"
   | "imagePublicId";
@@ -206,6 +207,7 @@ const KNOWN_INGREDIENT_FORM_FIELDS = new Set<string>([
   "ingredientGroup",
   "defaultUnit",
   "allowedUnits",
+  "aliases",
   "active",
   "imageUrl",
   "imagePublicId",
@@ -326,11 +328,35 @@ export function mapAdminIngredientError(error: unknown): MappedIngredientError {
 
   if (apiError.errorCode === BACKEND_ERROR_CODES.INGREDIENT_NAME_ALREADY_EXISTS) {
     fieldErrors.name =
-      "Tên chuẩn hóa không dấu đã trùng với một nguyên liệu đang tồn tại.";
+      "Tên chuẩn hóa không dấu đã trùng với một nguyên liệu hoặc tên đồng nghĩa đang tồn tại.";
     return {
       kind: "CONFLICT",
       title: "Trùng tên chuẩn hóa (normalizedName)",
       message: fieldErrors.name,
+      fieldErrors,
+      retryAfterSeconds: null,
+    };
+  }
+
+  if (apiError.errorCode === BACKEND_ERROR_CODES.INGREDIENT_ALIAS_CONFLICT) {
+    fieldErrors.aliases =
+      "Một hoặc nhiều tên đồng nghĩa (alias) sau chuẩn hóa đã thuộc về nguyên liệu khác đang tồn tại.";
+    return {
+      kind: "CONFLICT",
+      title: "Trùng tên đồng nghĩa (alias)",
+      message: fieldErrors.aliases,
+      fieldErrors,
+      retryAfterSeconds: null,
+    };
+  }
+
+  if (apiError.errorCode === BACKEND_ERROR_CODES.INVALID_INGREDIENT_ALIAS) {
+    fieldErrors.aliases =
+      "Tên đồng nghĩa phải dài 2–120 ký tự chữ/số hợp lệ và không được chứa HTML.";
+    return {
+      kind: "VALIDATION",
+      title: "Tên đồng nghĩa không hợp lệ",
+      message: fieldErrors.aliases,
       fieldErrors,
       retryAfterSeconds: null,
     };
@@ -396,6 +422,9 @@ export function mapAdminIngredientError(error: unknown): MappedIngredientError {
     } else if (lowerMsg.includes("allowedunits")) {
       fieldErrors.allowedUnits =
         "Đơn vị cho phép không được chứa thẻ HTML hoặc script.";
+    } else if (lowerMsg.includes("aliases")) {
+      fieldErrors.aliases =
+        "Tên đồng nghĩa không được chứa thẻ HTML hoặc script.";
     }
     return {
       kind: "VALIDATION",

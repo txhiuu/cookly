@@ -33,6 +33,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -335,5 +336,42 @@ class IngredientServiceUnitTest {
         assertThat(captor.getValue()).containsExactly(uuidLow, uuidMid, uuidHigh);
         assertThat(result).containsOnlyKeys(uuidLow, uuidHigh);
         assertThat(ingredientService.findUsableByIdsForReference(Arrays.asList((UUID) null))).isEmpty();
+    }
+
+    @Test
+    void shouldRejectXssInAliasesAndCrossIngredientAliasConflictsAndReleaseOnSoftDelete() {
+        var termRepo = mock(com.cookly.ingredient.repository.IngredientTermRepository.class);
+        Clock clock = Clock.fixed(FIXED_NOW, ZoneOffset.UTC);
+        IngredientServiceImpl serviceWithTerms = new IngredientServiceImpl(
+                ingredientRepository, termRepo, new IngredientMapper(), clock, List.of(), null
+        );
+
+        assertThatThrownBy(() -> serviceWithTerms.create(new CreateIngredientRequest(
+                "DUA_VN", "Dứa", "FRUIT", "quả", List.of("quả"), null, null, true,
+                List.of("<script>alert(1)</script>")
+        ))).isInstanceOf(BadRequestException.class)
+                .extracting(ex -> ((BadRequestException) ex).getErrorCode())
+                .isEqualTo("INVALID_TEXT_INPUT");
+
+        when(ingredientRepository.existsByCodeIgnoreCaseAndDeletedAtIsNull("DUA_VN")).thenReturn(false);
+        when(ingredientRepository.existsByNormalizedNameIgnoreCaseAndDeletedAtIsNull("dua")).thenReturn(false);
+        when(termRepo.existsActiveByNormalizedTerm("dua")).thenReturn(false);
+        when(termRepo.existsActiveByLowerNormalizedTermIn(Set.of("thom"))).thenReturn(true);
+
+        assertThatThrownBy(() -> serviceWithTerms.create(new CreateIngredientRequest(
+                "DUA_VN", "Dứa", "FRUIT", "quả", List.of("quả"), null, null, true,
+                List.of("Thơm", "thơm", "Dứa")
+        ))).isInstanceOf(DuplicateResourceException.class)
+                .extracting(ex -> ((DuplicateResourceException) ex).getErrorCode())
+                .isEqualTo("INGREDIENT_ALIAS_CONFLICT");
+
+        UUID id = UUID.randomUUID();
+        Ingredient existing = new Ingredient(
+                "DUA_VN", "Dứa", "dua", "FRUIT", "quả", List.of("quả"), null, null, true);
+        ReflectionTestUtils.setField(existing, "id", id);
+        when(ingredientRepository.findByIdAndDeletedAtIsNullForUpdate(id)).thenReturn(Optional.of(existing));
+
+        serviceWithTerms.softDelete(id);
+        verify(termRepo).softDeleteAllActiveByIngredientId(id, FIXED_NOW);
     }
 }

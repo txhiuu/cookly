@@ -1,5 +1,6 @@
 import { Clock, Flame, Users } from "lucide-react";
 import Link from "next/link";
+import { RecipeFavoriteButton } from "@/components/favorites/RecipeFavoriteButton";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { CloudinaryImage } from "@/components/ui/cloudinary-image";
@@ -91,7 +92,7 @@ export function RecipeSummaryCard({
                   <dt className="sr-only">Khẩu phần</dt>
                   <dd>{recipe.servings} phần</dd>
                 </div>
-                {recipe.calories !== null && (
+                {recipe.calories !== null ? (
                   <div className="flex items-center gap-1.5">
                     <Flame
                       className="h-4 w-4 text-terracotta-ink"
@@ -99,6 +100,11 @@ export function RecipeSummaryCard({
                     />
                     <dt className="sr-only">Năng lượng</dt>
                     <dd>{recipe.calories} kcal</dd>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-1.5 text-text-muted">
+                    <dt className="sr-only">Năng lượng</dt>
+                    <dd>Chưa có dữ liệu dinh dưỡng</dd>
                   </div>
                 )}
               </dl>
@@ -118,7 +124,7 @@ export function RecipeSummaryCard({
     );
 
     return (
-      <article aria-label={recipe.title}>
+      <article aria-label={recipe.title} className="relative">
         {detailHref ? (
           <Link
             href={detailHref}
@@ -129,6 +135,15 @@ export function RecipeSummaryCard({
         ) : (
           featuredCard
         )}
+        <div className="absolute top-5 right-5 z-10 sm:top-7 sm:right-7">
+          <RecipeFavoriteButton
+            recipeId={recipe.id}
+            recipeTitle={recipe.title}
+            initialFavorited={recipe.viewerFavorited ?? null}
+            initialFavoriteCount={recipe.favoriteCount ?? 0}
+            variant="icon"
+          />
+        </div>
       </article>
     );
   }
@@ -190,13 +205,17 @@ export function RecipeSummaryCard({
             <Users className="h-3.5 w-3.5 text-sage-ink" aria-hidden="true" />
             {recipe.servings} phần
           </span>
-          {recipe.calories !== null && (
+          {recipe.calories !== null ? (
             <span className="inline-flex items-center gap-1">
               <Flame
                 className="h-3.5 w-3.5 text-terracotta-ink"
                 aria-hidden="true"
               />
               {recipe.calories} kcal
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 text-text-muted">
+              Chưa có dữ liệu dinh dưỡng
             </span>
           )}
         </div>
@@ -205,7 +224,7 @@ export function RecipeSummaryCard({
   );
 
   return (
-    <article aria-label={recipe.title} className="h-full">
+    <article aria-label={recipe.title} className="relative h-full">
       {detailHref ? (
         <Link
           href={detailHref}
@@ -216,6 +235,15 @@ export function RecipeSummaryCard({
       ) : (
         compactCard
       )}
+      <div className="absolute top-5 right-5 z-10">
+        <RecipeFavoriteButton
+          recipeId={recipe.id}
+          recipeTitle={recipe.title}
+          initialFavorited={recipe.viewerFavorited ?? null}
+          initialFavoriteCount={recipe.favoriteCount ?? 0}
+          variant="icon"
+        />
+      </div>
     </article>
   );
 }

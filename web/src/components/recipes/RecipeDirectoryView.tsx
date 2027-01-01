@@ -1,3 +1,4 @@
+import { Refrigerator, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { RecipeSummaryCard } from "@/components/home/RecipeSummaryCard";
 import { buttonVariants } from "@/components/ui/button";
@@ -13,8 +14,10 @@ import {
   type RecipeDirectoryQueryState,
 } from "@/features/recipes/recipe-directory-params";
 import type { PublicRecipesFetchResult } from "@/features/recipes/types";
+import { cn } from "@/lib/cn";
 import { RecipeDirectoryControls } from "./RecipeDirectoryControls";
 import { RecipePagination } from "./RecipePagination";
+import { SmartIngredientSearchPanel } from "./SmartIngredientSearchPanel";
 
 export function RecipeDirectorySkeleton({ label }: { label: string }) {
   return (
@@ -227,6 +230,9 @@ export function RecipeDirectoryView({
     );
   };
 
+  const isSmartIngredientsTab =
+    mode === "explore" && state.tab === "ingredients";
+
   return (
     <section
       aria-label={
@@ -237,14 +243,64 @@ export function RecipeDirectoryView({
       className="py-8 sm:py-10"
     >
       <Container className="space-y-8">
-        <RecipeDirectoryControls
-          mode={mode}
-          state={state}
-          categories={categories}
-          categoriesOk={categoriesOk}
-        />
+        {mode === "explore" && (
+          <nav
+            role="tablist"
+            aria-label="Chế độ khám phá công thức"
+            className="inline-flex w-full flex-wrap gap-2 rounded-[var(--radius-panel)] border border-border bg-surface p-1.5 shadow-xs sm:w-auto"
+          >
+            <Link
+              href={buildExploreHref({ tab: "catalog", size: state.size })}
+              role="tab"
+              aria-selected={!isSmartIngredientsTab}
+              className={cn(
+                "inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[var(--radius-control)] px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-terracotta sm:flex-initial",
+                !isSmartIngredientsTab
+                  ? "bg-action-primary text-on-action-primary shadow-xs"
+                  : "text-text-secondary hover:bg-surface-tint hover:text-text-primary",
+              )}
+            >
+              <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+              <span>Tìm theo bộ lọc</span>
+            </Link>
 
-        {renderBody()}
+            <Link
+              href={buildExploreHref({ tab: "ingredients", size: state.size })}
+              role="tab"
+              aria-selected={isSmartIngredientsTab}
+              className={cn(
+                "inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[var(--radius-control)] px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-terracotta sm:flex-initial",
+                isSmartIngredientsTab
+                  ? "bg-action-primary text-on-action-primary shadow-xs"
+                  : "text-text-secondary hover:bg-surface-tint hover:text-text-primary",
+              )}
+            >
+              <Refrigerator className="h-4 w-4" aria-hidden="true" />
+              <span>Nguyên liệu trong tủ lạnh</span>
+            </Link>
+          </nav>
+        )}
+
+        {isSmartIngredientsTab ? (
+          <div role="tabpanel" aria-label="Nguyên liệu trong tủ lạnh">
+            <SmartIngredientSearchPanel />
+          </div>
+        ) : (
+          <div
+            role={mode === "explore" ? "tabpanel" : undefined}
+            aria-label={mode === "explore" ? "Tìm theo bộ lọc" : undefined}
+            className="space-y-8"
+          >
+            <RecipeDirectoryControls
+              mode={mode}
+              state={state}
+              categories={categories}
+              categoriesOk={categoriesOk}
+            />
+
+            {renderBody()}
+          </div>
+        )}
       </Container>
     </section>
   );

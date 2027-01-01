@@ -16,11 +16,15 @@ import com.cookly.user.repository.RoleRepository;
 import com.cookly.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import com.cookly.common.util.PostgresConstraintUtils;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
+
+import java.sql.SQLException;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -155,5 +159,58 @@ class UserServiceUnitTest {
 
         assertThatThrownBy(() -> userService.assertUserActive(missingId))
                 .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void shouldValidateHtmlUrlAndUsernameConflictInUpdateProfile() {
+        UUID userId = UUID.randomUUID();
+        User active = new User("active@cookly.vn", "old_chef", "$2a$10$hash", "Old Chef");
+        active.assignRole(new Role(RoleName.USER, "Standard member"));
+
+        when(userRepository.findWithRolesByIdAndDeletedAtIsNull(userId)).thenReturn(Optional.of(active));
+
+        // HTML markup in fullName or bio -> 400 INVALID_TEXT_INPUT
+        assertThatThrownBy(() -> userService.updateProfile(
+                userId, new UpdateUserProfileRequest("valid_chef", "<script>alert(1)</script>", null, null)
+        )).isInstanceOf(BadRequestException.class)
+                .hasFieldOrPropertyWithValue("errorCode", "INVALID_TEXT_INPUT");
+
+        assertThatThrownBy(() -> userService.updateProfile(
+                userId, new UpdateUserProfileRequest("valid_chef", "Valid Chef", "<b>Bio</b>", null)
+        )).isInstanceOf(BadRequestException.class)
+                .hasFieldOrPropertyWithValue("errorCode", "INVALID_TEXT_INPUT");
+
+        // Unsafe avatarUrl -> 400 BadRequestException
+        assertThatThrownBy(() -> userService.updateProfile(
+                userId, new UpdateUserProfileRequest("valid_chef", "Valid Chef", "Clean bio", "javascript:alert(1)")
+        )).isInstanceOf(BadRequestException.class);
+
+        // Pre-check username collision -> 409 USERNAME_ALREADY_EXISTS
+        when(userRepository.existsByUsernameIgnoreCaseAndIdNot("taken_chef", userId)).thenReturn(true);
+        assertThatThrownBy(() -> userService.updateProfile(
+                userId, new UpdateUserProfileRequest("taken_chef", "Valid Chef", "Bio", null)
+        )).isInstanceOf(DuplicateResourceException.class)
+                .hasFieldOrPropertyWithValue("errorCode", "USERNAME_ALREADY_EXISTS");
+
+        // Concurrent DB constraint uq_users_username_lower -> 409 USERNAME_ALREADY_EXISTS
+        when(userRepository.existsByUsernameIgnoreCaseAndIdNot("race_chef", userId)).thenReturn(false);
+        SQLException sqlEx = new SQLException("ERROR: duplicate key value violates unique constraint \"uq_users_username_lower\"", "23505");
+        when(userRepository.saveAndFlush(any(User.class)))
+                .thenThrow(new DataIntegrityViolationException("duplicate", sqlEx));
+        assertThatThrownBy(() -> userService.updateProfile(
+                userId, new UpdateUserProfileRequest("race_chef", "Valid Chef", "Bio", null)
+        )).isInstanceOf(DuplicateResourceException.class)
+                .hasFieldOrPropertyWithValue("errorCode", "USERNAME_ALREADY_EXISTS");
+
+        // Clean profile update
+        when(userRepository.existsByUsernameIgnoreCaseAndIdNot("fresh_chef", userId)).thenReturn(false);
+        when(userRepository.saveAndFlush(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        UserResponse updated = userService.updateProfile(
+                userId, new UpdateUserProfileRequest(" fresh_chef ", "  Đầu Bếp   Mới ", "  Đam mê nấu ăn ", "https://res.cloudinary.com/demo/avatar.jpg")
+        );
+        assertThat(updated.username()).isEqualTo("fresh_chef");
+        assertThat(updated.fullName()).isEqualTo("Đầu Bếp Mới");
+        assertThat(updated.bio()).isEqualTo("Đam mê nấu ăn");
+        assertThat(updated.avatarUrl()).isEqualTo("https://res.cloudinary.com/demo/avatar.jpg");
     }
 }

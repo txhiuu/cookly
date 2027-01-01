@@ -13,9 +13,23 @@ public record IngredientSummaryResponse(
         String ingredientGroup,
         String defaultUnit,
         List<String> allowedUnits,
-        String imageUrl
+        String imageUrl,
+        List<String> aliases
 ) {
     public IngredientSummaryResponse {
         allowedUnits = allowedUnits == null ? List.of() : List.copyOf(allowedUnits);
+        aliases = aliases == null ? List.of() : List.copyOf(aliases);
+    }
+
+    public IngredientSummaryResponse(
+            UUID id,
+            String code,
+            String name,
+            String ingredientGroup,
+            String defaultUnit,
+            List<String> allowedUnits,
+            String imageUrl
+    ) {
+        this(id, code, name, ingredientGroup, defaultUnit, allowedUnits, imageUrl, List.of());
     }
 }

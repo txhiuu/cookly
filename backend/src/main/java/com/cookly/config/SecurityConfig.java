@@ -68,7 +68,12 @@ public class SecurityConfig {
                             "/api/v1/ingredients",
                             "/api/v1/recipes",
                             "/api/v1/recipes/{slugOrId}",
-                            "/api/v1/recipes/{id}/cooking-mode"
+                            "/api/v1/recipes/{id}/cooking-mode",
+                            "/api/v1/recipes/{recipeId}/reviews",
+                            "/api/v1/recipes/{recipeId}/comments",
+                            "/api/v1/community/posts",
+                            "/api/v1/community/posts/{postId}",
+                            "/api/v1/community/posts/{postId}/comments"
                     ).permitAll();
                     auth.requestMatchers(
                             HttpMethod.POST,

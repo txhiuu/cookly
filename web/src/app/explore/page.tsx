@@ -30,9 +30,11 @@ async function ExploreDirectoryLoader({
 
   const [categoriesResult, recipesResult] = await Promise.all([
     fetchPublicCategories({ page: 0, size: 50, sort: "sortOrder,asc" }),
-    fetchPublicRecipes(
-      toPublicRecipesApiParams(state, { includeKeyword: false }),
-    ),
+    state.tab === "ingredients"
+      ? Promise.resolve(null)
+      : fetchPublicRecipes(
+          toPublicRecipesApiParams(state, { includeKeyword: false }),
+        ),
   ]);
 
   return (

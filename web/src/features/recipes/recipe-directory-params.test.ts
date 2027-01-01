@@ -46,12 +46,17 @@ describe("WP03-D URL query & search keyword contract", () => {
     });
 
     expect(parsed).toEqual({
+      tab: "catalog",
       q: "bún chả",
       qValidationError: null,
       category: "mon-nuoc",
       difficulty: "EASY",
       maxCookTime: 30,
       maxCalories: 550,
+      minProteinG: null,
+      maxCarbsG: null,
+      maxFatG: null,
+      hasNutrition: null,
       tag: "bua-sang",
       sort: "title,asc",
       page: 2,
@@ -135,5 +140,63 @@ describe("WP03-D URL query & search keyword contract", () => {
     expect(hasActiveSearchFilters(parseRecipeDirectoryQuery({ q: "phở" }))).toBe(
       false,
     );
+  });
+
+  it("supports WP05-5.2B Explore ingredients tab, nutrition params, explicit zero values, and numeric validation", () => {
+    const parsedSmartTab = parseRecipeDirectoryQuery({
+      tab: "INGREDIENTS",
+      maxCalories: "0",
+      minProteinG: "0.00",
+      maxCarbsG: "45.5",
+      maxFatG: "12.25",
+      hasNutrition: "false",
+    });
+
+    expect(parsedSmartTab.tab).toBe("ingredients");
+    expect(parsedSmartTab.maxCalories).toBe(0);
+    expect(parsedSmartTab.minProteinG).toBe(0);
+    expect(parsedSmartTab.maxCarbsG).toBe(45.5);
+    expect(parsedSmartTab.maxFatG).toBe(12.25);
+    expect(parsedSmartTab.hasNutrition).toBe(false);
+    expect(hasActiveExploreFilters(parsedSmartTab)).toBe(true);
+
+    expect(
+      toPublicRecipesApiParams(parsedSmartTab, { includeKeyword: false }),
+    ).toEqual({
+      maxCalories: 0,
+      minProteinG: 0,
+      maxCarbsG: 45.5,
+      maxFatG: 12.25,
+      hasNutrition: false,
+      sort: "publishedAt,desc",
+      page: 0,
+      size: 12,
+    });
+
+    expect(buildExploreHref({ tab: "ingredients" })).toBe(
+      "/explore?tab=ingredients",
+    );
+    expect(buildExploreHref({ tab: "catalog" })).toBe("/explore");
+    expect(
+      buildSearchHref({
+        q: "salad",
+        maxCalories: 0,
+        minProteinG: 15,
+        hasNutrition: true,
+      }),
+    ).toBe("/search?q=salad&maxCalories=0&minProteinG=15&hasNutrition=true");
+
+    const invalidNutrition = parseRecipeDirectoryQuery({
+      maxCalories: "-10",
+      minProteinG: "-1.5",
+      maxCarbsG: "abc",
+      maxFatG: "1.234",
+      hasNutrition: "maybe",
+    });
+    expect(invalidNutrition.maxCalories).toBeNull();
+    expect(invalidNutrition.minProteinG).toBeNull();
+    expect(invalidNutrition.maxCarbsG).toBeNull();
+    expect(invalidNutrition.maxFatG).toBeNull();
+    expect(invalidNutrition.hasNutrition).toBeNull();
   });
 });

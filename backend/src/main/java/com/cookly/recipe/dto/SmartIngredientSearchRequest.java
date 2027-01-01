@@ -1,5 +1,6 @@
 package com.cookly.recipe.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -17,6 +18,10 @@ public record SmartIngredientSearchRequest(
         @Size(max = 50, message = "Maximum 50 ingredient names are allowed")
         List<@NotBlank(message = "Ingredient name must not be blank") @Size(max = 150, message = "Ingredient name must not exceed 150 characters") String> ingredientNames,
 
+        @Schema(
+                deprecated = true,
+                description = "Retained for backward payload compatibility; per OPD-04 optional ingredients are never included in the matchRatio denominator"
+        )
         Boolean includeOptionalIngredients
 ) {
 

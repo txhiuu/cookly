@@ -265,7 +265,7 @@ describe("WP03-C2 EasyRecipesSection & QuickRecipesSection", () => {
 });
 
 describe("WP03-C2 CommunityAndNewsletterSection & SiteFooter", () => {
-  it("renders forthcoming Community and Newsletter teasers cleanly without inert inputs or fake member quotes", () => {
+  it("renders live Community Showcase entry link cleanly alongside honest Newsletter teaser without inert email inputs", () => {
     const { container } = render(<CommunityAndNewsletterSection />);
 
     expect(container.querySelector("h1")).toBeNull();
@@ -275,6 +275,9 @@ describe("WP03-C2 CommunityAndNewsletterSection & SiteFooter", () => {
         name: "Câu chuyện cộng đồng Cookly",
       }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Khám phá Góc Cộng đồng/i }),
+    ).toHaveAttribute("href", "/community");
     expect(
       screen.getByRole("heading", {
         level: 2,
@@ -298,7 +301,7 @@ describe("WP03-C2 CommunityAndNewsletterSection & SiteFooter", () => {
     ).toBeInTheDocument();
 
     const links = within(footer).getAllByRole("link");
-    expect(links.length).toBe(14);
+    expect(links.length).toBe(18);
 
     const hrefs = links.map((link) => link.getAttribute("href"));
     expect(hrefs).toEqual([
@@ -311,10 +314,14 @@ describe("WP03-C2 CommunityAndNewsletterSection & SiteFooter", () => {
       "/#categories",
       "/#easy-recipes",
       "/#quick-recipes",
+      "/meal-planner",
+      "/shopping-lists",
       "/login",
       "/register",
       "/profile",
-      "/#community-stories",
+      "/favorites",
+      "/notifications",
+      "/community",
       "/#newsletter",
     ]);
     for (const href of hrefs) {
@@ -326,6 +333,12 @@ describe("WP03-C2 CommunityAndNewsletterSection & SiteFooter", () => {
     expect(within(footer).queryByText("WP03-E")).not.toBeInTheDocument();
     expect(within(footer).queryByText("WP03-F")).not.toBeInTheDocument();
     expect(within(footer).queryByText("WP03-G")).not.toBeInTheDocument();
-    expect(within(footer).getByText("Batch 05")).toBeInTheDocument();
+    expect(within(footer).queryByText("Batch 05")).not.toBeInTheDocument();
+    expect(
+      within(footer).getByRole("link", { name: "Thực đơn tuần" }),
+    ).toHaveAttribute("href", "/meal-planner");
+    expect(
+      within(footer).getByRole("link", { name: "Danh sách đi chợ" }),
+    ).toHaveAttribute("href", "/shopping-lists");
   });
 });

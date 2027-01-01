@@ -91,9 +91,14 @@ class PostmanCollectionContractUnitTest {
                 "12 – Recipes & Catalog: RBAC, Admin CRUD & Cleanup",
                 "13 – Media Upload & Staged Cleanup",
                 "14 – Admin Governance, Moderation Lifecycle & Users",
-                "15 – Admin Bulk ZIP/Excel Recipe Import"
+                "15 – Admin Bulk ZIP/Excel Recipe Import",
+                "16 – Meal Planner & Shopping Lists",
+                "17 – Notifications",
+                "18 – Profile & Favorites",
+                "19 – Reviews, Comments & Community Showcase",
+                "20 – Content Reports & Admin Moderation (ETag + Review Restore)"
         );
-        assertThat(requestCount).isGreaterThanOrEqualTo(92);
+        assertThat(requestCount).isGreaterThanOrEqualTo(146);
 
         assertThat(coveredOperations).contains(
                 "GET /api/v1/health",
@@ -179,7 +184,56 @@ class PostmanCollectionContractUnitTest {
                 "GET /api/v1/admin/imports",
                 "GET /api/v1/admin/imports/{{batchId}}",
                 "POST /api/v1/admin/imports/{{batchId}}/confirm",
-                "DELETE /api/v1/admin/imports/{{batchId}}"
+                "DELETE /api/v1/admin/imports/{{batchId}}",
+                "GET /api/v1/meal-plans",
+                "GET /api/v1/meal-plans/current",
+                "POST /api/v1/meal-plans",
+                "GET /api/v1/meal-plans/{{mealPlanId}}/entries",
+                "PUT /api/v1/meal-plans/{{mealPlanId}}/slots",
+                "PATCH /api/v1/meal-plans/{{mealPlanId}}/entries/{{mealPlanEntryId}}",
+                "DELETE /api/v1/meal-plans/{{mealPlanId}}/entries/{{mealPlanEntryId}}",
+                "POST /api/v1/shopping-lists",
+                "POST /api/v1/shopping-lists/generate-from-meal-plan",
+                "GET /api/v1/shopping-lists",
+                "GET /api/v1/shopping-lists/{{shoppingListId}}",
+                "POST /api/v1/shopping-lists/{{shoppingListId}}/items",
+                "PATCH /api/v1/shopping-lists/{{shoppingListId}}/items/{{shoppingListItemId}}",
+                "POST /api/v1/shopping-lists/{{shoppingListId}}/regenerate",
+                "DELETE /api/v1/shopping-lists/{{shoppingListId}}/items/{{shoppingListItemId}}",
+                "DELETE /api/v1/shopping-lists/{{shoppingListId}}",
+                "GET /api/v1/notifications/unread-count",
+                "GET /api/v1/notifications",
+                "PATCH /api/v1/notifications/{{notificationId}}/read",
+                "PATCH /api/v1/notifications/read-all",
+                "GET /api/v1/profile",
+                "PUT /api/v1/profile",
+                "POST /api/v1/favorites/{{recipeId}}",
+                "GET /api/v1/favorites",
+                "DELETE /api/v1/favorites/{{recipeId}}",
+                "GET /api/v1/recipes/{{recipeId}}/reviews",
+                "POST /api/v1/recipes/{{recipeId}}/reviews",
+                "PUT /api/v1/recipes/{{recipeId}}/reviews/me",
+                "DELETE /api/v1/recipes/{{recipeId}}/reviews/me",
+                "POST /api/v1/recipes/{{recipeId}}/comments",
+                "GET /api/v1/recipes/{{recipeId}}/comments",
+                "PUT /api/v1/comments/{{commentId}}",
+                "DELETE /api/v1/comments/{{commentId}}",
+                "POST /api/v1/community/posts",
+                "GET /api/v1/community/posts",
+                "GET /api/v1/community/posts/{{communityPostId}}",
+                "PUT /api/v1/community/posts/{{communityPostId}}",
+                "DELETE /api/v1/community/posts/{{communityPostId}}",
+                "POST /api/v1/community/posts/{{communityPostId}}/comments",
+                "GET /api/v1/community/posts/{{communityPostId}}/comments",
+                "PUT /api/v1/community/comments/{{communityCommentId}}",
+                "DELETE /api/v1/community/comments/{{communityCommentId}}",
+                "POST /api/v1/reports",
+                "GET /api/v1/admin/moderation/reports",
+                "GET /api/v1/admin/moderation/reports/{{reportId}}",
+                "PATCH /api/v1/admin/moderation/reports/{{reportId}}",
+                "GET /api/v1/admin/moderation/reviews/{{reviewId}}",
+                "PATCH /api/v1/admin/moderation/reviews/{{reviewId}}/restore",
+                "GET /api/v1/admin/moderation/reviews/{{reviewId}}/moderation-logs"
         );
 
         JsonNode mediaFolder = updatedCollection.path("item").get(12);
@@ -198,7 +252,11 @@ class PostmanCollectionContractUnitTest {
                 "categoryId", "ingredientId", "recipeId", "recipeSlug",
                 "recipeEtag", "recipeVersion", "targetUserId", "adminVersion", "batchId",
                 "mediaAssetId", "mediaPublicId", "mediaImageUrl",
-                "adminMediaAssetId", "adminMediaPublicId", "adminMediaImageUrl"
+                "adminMediaAssetId", "adminMediaPublicId", "adminMediaImageUrl",
+                "mealPlanId", "mealPlanEntryId", "shoppingListId", "shoppingListItemId",
+                "notificationId", "reviewId", "reviewVersion", "reviewEtag",
+                "commentId", "commentVersion", "communityPostId", "communityPostVersion",
+                "communityCommentId", "communityCommentVersion", "reportId", "reportEtag"
         );
         Set<String> seenKeys = new HashSet<>();
         for (JsonNode v : env.path("values")) {
@@ -216,14 +274,14 @@ class PostmanCollectionContractUnitTest {
     }
 
     private static Path resolvePostmanDir() {
-        Path fromBackendModule = Path.of("..", "docs", "postman").normalize();
-        if (Files.isDirectory(fromBackendModule)) {
-            return fromBackendModule;
-        }
-        Path fromRepoRoot = Path.of("docs", "postman").normalize();
+        Path fromRepoRoot = Path.of("backend", "docs", "postman").normalize();
         if (Files.isDirectory(fromRepoRoot)) {
             return fromRepoRoot;
         }
-        throw new IllegalStateException("Unable to locate docs/postman directory");
+        Path fromBackendModule = Path.of("docs", "postman").normalize();
+        if (Files.isRegularFile(Path.of("pom.xml")) && Files.isDirectory(fromBackendModule)) {
+            return fromBackendModule;
+        }
+        throw new IllegalStateException("Unable to locate backend/docs/postman directory");
     }
 }

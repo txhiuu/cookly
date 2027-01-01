@@ -10,6 +10,7 @@ import com.cookly.recipe.dto.TagResponse;
 import com.cookly.recipe.entity.CookingStep;
 import com.cookly.recipe.entity.Recipe;
 import com.cookly.recipe.entity.RecipeDifficulty;
+import com.cookly.recipe.entity.RecipeEngagementStats;
 import com.cookly.recipe.entity.RecipeImage;
 import com.cookly.recipe.entity.RecipeImageType;
 import com.cookly.recipe.entity.RecipeIngredient;
@@ -179,5 +180,41 @@ class RecipeMapperTest {
         Tag tag = new Tag("Nhanh", "nhanh");
         ReflectionTestUtils.setField(tag, "id", UUID.randomUUID());
         assertThat(recipeMapper.toTagResponse(tag).slug()).isEqualTo("nhanh");
+    }
+
+    @Test
+    void shouldMapEngagementStatsAndViewerFavoritedWithoutDefaultLeakage() {
+        Category category = new Category("MON_NUOC", "Món Nước", "mon-nuoc", null, null, null, 1, true);
+        ReflectionTestUtils.setField(category, "id", UUID.randomUUID());
+        User author = new User("chef@cookly.vn", "chef_an", "$2a$10$secret", "Đầu Bếp An");
+        ReflectionTestUtils.setField(author, "id", UUID.randomUUID());
+
+        Recipe recipe = new Recipe(
+                "RCP-STAT", "Bún Chả", "bun-cha", category, author, RecipeDifficulty.MEDIUM, 15, 25, 2, RecipeSourceType.MANUAL
+        );
+        UUID recipeId = UUID.randomUUID();
+        ReflectionTestUtils.setField(recipe, "id", recipeId);
+        recipe.setStatus(RecipeStatus.PUBLISHED);
+
+        RecipeEngagementStats stats = new RecipeEngagementStats(recipeId);
+        ReflectionTestUtils.setField(stats, "favoriteCount", 12L);
+        ReflectionTestUtils.setField(stats, "reviewCount", 4);
+        ReflectionTestUtils.setField(stats, "averageRating", new BigDecimal("4.75"));
+
+        RecipeSummaryResponse guestSummary = recipeMapper.toSummaryResponse(
+                recipe, category, author, List.of(), null, List.of(), stats, null
+        );
+        assertThat(guestSummary.favoriteCount()).isEqualTo(12L);
+        assertThat(guestSummary.reviewCount()).isEqualTo(4);
+        assertThat(guestSummary.averageRating()).isEqualByComparingTo("4.75");
+        assertThat(guestSummary.viewerFavorited()).isNull();
+
+        RecipeDetailResponse memberDetail = recipeMapper.toDetailResponse(
+                recipe, category, author, null, List.of(), List.of(), List.of(), null, List.of(), false, stats, Boolean.TRUE
+        );
+        assertThat(memberDetail.favoriteCount()).isEqualTo(12L);
+        assertThat(memberDetail.reviewCount()).isEqualTo(4);
+        assertThat(memberDetail.averageRating()).isEqualByComparingTo("4.75");
+        assertThat(memberDetail.viewerFavorited()).isTrue();
     }
 }

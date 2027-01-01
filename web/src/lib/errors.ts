@@ -39,9 +39,11 @@ export const BACKEND_ERROR_CODES = {
   CATEGORY_SLUG_INVALID: "CATEGORY_SLUG_INVALID",
   INGREDIENT_CODE_ALREADY_EXISTS: "INGREDIENT_CODE_ALREADY_EXISTS",
   INGREDIENT_NAME_ALREADY_EXISTS: "INGREDIENT_NAME_ALREADY_EXISTS",
+  INGREDIENT_ALIAS_CONFLICT: "INGREDIENT_ALIAS_CONFLICT",
   INGREDIENT_IN_USE: "INGREDIENT_IN_USE",
   INGREDIENT_CODE_INVALID: "INGREDIENT_CODE_INVALID",
   INVALID_INGREDIENT_NAME: "INVALID_INGREDIENT_NAME",
+  INVALID_INGREDIENT_ALIAS: "INVALID_INGREDIENT_ALIAS",
   INVALID_INGREDIENT_GROUP: "INVALID_INGREDIENT_GROUP",
   INVALID_TEXT_INPUT: "INVALID_TEXT_INPUT",
   RECIPE_VERSION_CONFLICT: "RECIPE_VERSION_CONFLICT",
@@ -50,6 +52,19 @@ export const BACKEND_ERROR_CODES = {
   RECIPE_INCOMPLETE: "RECIPE_INCOMPLETE",
   INVALID_RECIPE_STATE_TRANSITION: "INVALID_RECIPE_STATE_TRANSITION",
   RECIPE_NOT_EDITABLE: "RECIPE_NOT_EDITABLE",
+  RECIPE_NOT_PUBLIC: "RECIPE_NOT_PUBLIC",
+  RECIPE_NOT_FOUND: "RECIPE_NOT_FOUND",
+  MEAL_PLAN_NOT_FOUND: "MEAL_PLAN_NOT_FOUND",
+  MEAL_PLAN_ENTRY_NOT_FOUND: "MEAL_PLAN_ENTRY_NOT_FOUND",
+  SHOPPING_LIST_NOT_FOUND: "SHOPPING_LIST_NOT_FOUND",
+  SHOPPING_LIST_ITEM_NOT_FOUND: "SHOPPING_LIST_ITEM_NOT_FOUND",
+  INVALID_DATE_RANGE: "INVALID_DATE_RANGE",
+  MEAL_PLAN_TOO_LONG: "MEAL_PLAN_TOO_LONG",
+  INVALID_MEAL_SLOT: "INVALID_MEAL_SLOT",
+  MEAL_SLOT_ALREADY_OCCUPIED: "MEAL_SLOT_ALREADY_OCCUPIED",
+  IDEMPOTENCY_KEY_PAYLOAD_MISMATCH: "IDEMPOTENCY_KEY_PAYLOAD_MISMATCH",
+  EMPTY_MEAL_PLAN_RANGE: "EMPTY_MEAL_PLAN_RANGE",
+  MEAL_PLAN_LINK_REQUIRED: "MEAL_PLAN_LINK_REQUIRED",
   INVALID_COOKING_STEPS: "INVALID_COOKING_STEPS",
   INVALID_STEP_IMAGE_REFERENCE: "INVALID_STEP_IMAGE_REFERENCE",
   MULTIPLE_PRIMARY_IMAGES: "MULTIPLE_PRIMARY_IMAGES",
@@ -75,6 +90,36 @@ export const BACKEND_ERROR_CODES = {
   MEDIA_ASSET_EXPIRED: "MEDIA_ASSET_EXPIRED",
   MEDIA_ASSET_NOT_ATTACHED: "MEDIA_ASSET_NOT_ATTACHED",
   MEDIA_ASSET_INVALID_URL: "MEDIA_ASSET_INVALID_URL",
+  MEDIA_ASSET_FORBIDDEN: "MEDIA_ASSET_FORBIDDEN",
+  DUPLICATE_MEDIA_PUBLIC_ID: "DUPLICATE_MEDIA_PUBLIC_ID",
+  TOO_MANY_IMAGES: "TOO_MANY_IMAGES",
+  REVIEW_NOT_FOUND: "REVIEW_NOT_FOUND",
+  REVIEW_ALREADY_EXISTS: "REVIEW_ALREADY_EXISTS",
+  REVIEW_VERSION_CONFLICT: "REVIEW_VERSION_CONFLICT",
+  REVIEW_HIDDEN_BY_MODERATION: "REVIEW_HIDDEN_BY_MODERATION",
+  REVIEW_DELETED_CANNOT_BE_RESTORED: "REVIEW_DELETED_CANNOT_BE_RESTORED",
+  REVIEW_NOT_HIDDEN: "REVIEW_NOT_HIDDEN",
+  SELF_REVIEW_NOT_ALLOWED: "SELF_REVIEW_NOT_ALLOWED",
+  COMMENT_NOT_FOUND: "COMMENT_NOT_FOUND",
+  COMMENT_VERSION_CONFLICT: "COMMENT_VERSION_CONFLICT",
+  COMMENT_MAX_DEPTH_EXCEEDED: "COMMENT_MAX_DEPTH_EXCEEDED",
+  COMMENT_PARENT_TARGET_MISMATCH: "COMMENT_PARENT_TARGET_MISMATCH",
+  COMMENT_PARENT_UNAVAILABLE: "COMMENT_PARENT_UNAVAILABLE",
+  COMMENT_NOT_EDITABLE: "COMMENT_NOT_EDITABLE",
+  COMMENT_NOT_DELETABLE: "COMMENT_NOT_DELETABLE",
+  COMMUNITY_POST_NOT_FOUND: "COMMUNITY_POST_NOT_FOUND",
+  COMMUNITY_POST_VERSION_CONFLICT: "COMMUNITY_POST_VERSION_CONFLICT",
+  COMMUNITY_POST_NOT_EDITABLE: "COMMUNITY_POST_NOT_EDITABLE",
+  COMMUNITY_POST_NOT_DELETABLE: "COMMUNITY_POST_NOT_DELETABLE",
+  COMMUNITY_POST_NOT_ACTIVE: "COMMUNITY_POST_NOT_ACTIVE",
+  REPORT_NOT_FOUND: "REPORT_NOT_FOUND",
+  REPORT_ALREADY_OPEN: "REPORT_ALREADY_OPEN",
+  SELF_REPORT_NOT_ALLOWED: "SELF_REPORT_NOT_ALLOWED",
+  INVALID_REPORT_ACTION: "INVALID_REPORT_ACTION",
+  INVALID_REPORT_STATE_TRANSITION: "INVALID_REPORT_STATE_TRANSITION",
+  TARGET_ALREADY_MODERATED: "TARGET_ALREADY_MODERATED",
+  TARGET_UNAVAILABLE_FOR_MODERATION: "TARGET_UNAVAILABLE_FOR_MODERATION",
+  NOTIFICATION_NOT_FOUND: "NOTIFICATION_NOT_FOUND",
   RATE_LIMIT_EXCEEDED: "RATE_LIMIT_EXCEEDED",
   RATE_LIMITER_UNAVAILABLE: "RATE_LIMITER_UNAVAILABLE",
   USER_NOT_FOUND: "USER_NOT_FOUND",
@@ -388,4 +433,116 @@ export function normalizeApiError(error: unknown): ApiError {
     errorCode: BACKEND_ERROR_CODES.UNKNOWN_ERROR,
     message: "Đã xảy ra lỗi không xác định.",
   });
+}
+
+export function getUserFriendlyErrorMessage(error: unknown): string {
+  const apiError = normalizeApiError(error);
+  if (apiError.errorCode === BACKEND_ERROR_CODES.USERNAME_ALREADY_EXISTS) {
+    return "Tên người dùng này đã được sử dụng. Vui lòng chọn tên khác.";
+  }
+  if (apiError.errorCode === BACKEND_ERROR_CODES.INVALID_TEXT_INPUT) {
+    return "Nội dung nhập chứa ký tự hoặc thẻ HTML không hợp lệ.";
+  }
+  if (apiError.errorCode === BACKEND_ERROR_CODES.RECIPE_NOT_PUBLIC) {
+    return "Công thức này hiện không ở trạng thái công khai nên chưa thể thực hiện.";
+  }
+  if (apiError.errorCode === BACKEND_ERROR_CODES.RECIPE_NOT_FOUND) {
+    return "Không tìm thấy công thức được yêu cầu.";
+  }
+  if (apiError.errorCode === BACKEND_ERROR_CODES.MEAL_PLAN_NOT_FOUND) {
+    return "Không tìm thấy thực đơn được yêu cầu hoặc thực đơn đã bị xóa.";
+  }
+  if (apiError.errorCode === BACKEND_ERROR_CODES.MEAL_PLAN_ENTRY_NOT_FOUND) {
+    return "Món trong khung giờ này không còn tồn tại trong thực đơn.";
+  }
+  if (apiError.errorCode === BACKEND_ERROR_CODES.SHOPPING_LIST_NOT_FOUND) {
+    return "Không tìm thấy danh sách đi chợ được yêu cầu hoặc danh sách đã bị xóa.";
+  }
+  if (apiError.errorCode === BACKEND_ERROR_CODES.SHOPPING_LIST_ITEM_NOT_FOUND) {
+    return "Mục nguyên liệu này không còn tồn tại trong danh sách đi chợ.";
+  }
+  if (apiError.errorCode === BACKEND_ERROR_CODES.INVALID_DATE_RANGE) {
+    return "Khoảng ngày không hợp lệ. Ngày bắt đầu không được lớn hơn ngày kết thúc.";
+  }
+  if (apiError.errorCode === BACKEND_ERROR_CODES.MEAL_PLAN_TOO_LONG) {
+    return "Khoảng thời gian lập thực đơn không được vượt quá 31 ngày.";
+  }
+  if (apiError.errorCode === BACKEND_ERROR_CODES.INVALID_MEAL_SLOT) {
+    return "Khung bữa không hợp lệ. Chỉ hỗ trợ Bữa sáng, Bữa trưa và Bữa tối.";
+  }
+  if (apiError.errorCode === BACKEND_ERROR_CODES.MEAL_SLOT_ALREADY_OCCUPIED) {
+    return "Khung bữa này đã có món được lên lịch. Bạn có thể chọn thay thế món hiện tại nếu muốn ghi đè.";
+  }
+  if (
+    apiError.errorCode ===
+    BACKEND_ERROR_CODES.IDEMPOTENCY_KEY_PAYLOAD_MISMATCH
+  ) {
+    return "Mã tạo danh sách trước đó gắn với bộ tham số khác. Hãy tạo lại với yêu cầu mới để tiếp tục.";
+  }
+  if (apiError.errorCode === BACKEND_ERROR_CODES.EMPTY_MEAL_PLAN_RANGE) {
+    return "Khoảng ngày đã chọn chưa có công thức công khai (PUBLISHED) khả dụng để tổng hợp đi chợ.";
+  }
+  if (apiError.errorCode === BACKEND_ERROR_CODES.MEAL_PLAN_LINK_REQUIRED) {
+    return "Chỉ danh sách được tạo từ thực đơn mới hỗ trợ cập nhật lại từ thực đơn.";
+  }
+  if (apiError.errorCode === BACKEND_ERROR_CODES.SELF_REVIEW_NOT_ALLOWED) {
+    return "Bạn là tác giả công thức nên không thể tự đánh giá công thức của chính mình.";
+  }
+  if (apiError.errorCode === BACKEND_ERROR_CODES.REVIEW_ALREADY_EXISTS) {
+    return "Bạn đã gửi đánh giá cho công thức này trước đó. Hãy chỉnh sửa đánh giá hiện có.";
+  }
+  if (apiError.errorCode === BACKEND_ERROR_CODES.REVIEW_VERSION_CONFLICT) {
+    return "Đánh giá đã thay đổi trên máy chủ. Nội dung của bạn được giữ nguyên để bạn tải lại trước khi lưu.";
+  }
+  if (apiError.errorCode === BACKEND_ERROR_CODES.REVIEW_HIDDEN_BY_MODERATION) {
+    return "Đánh giá này đang bị ẩn do kiểm duyệt nên không thể chỉnh sửa.";
+  }
+  if (apiError.errorCode === BACKEND_ERROR_CODES.REVIEW_DELETED_CANNOT_BE_RESTORED) {
+    return "Đánh giá đã bị chính tác giả xóa mềm nên không thể khôi phục.";
+  }
+  if (apiError.errorCode === BACKEND_ERROR_CODES.REVIEW_NOT_HIDDEN) {
+    return "Đánh giá hiện không ở trạng thái bị ẩn kiểm duyệt.";
+  }
+  if (apiError.errorCode === BACKEND_ERROR_CODES.COMMENT_VERSION_CONFLICT) {
+    return "Bình luận đã được cập nhật trước đó. Nội dung bạn đang soạn vẫn được giữ nguyên.";
+  }
+  if (apiError.errorCode === BACKEND_ERROR_CODES.COMMENT_MAX_DEPTH_EXCEEDED) {
+    return "Hệ thống chỉ hỗ trợ tối đa 2 cấp bình luận (không hỗ trợ trả lời vào phản hồi cấp 1).";
+  }
+  if (apiError.errorCode === BACKEND_ERROR_CODES.COMMENT_PARENT_UNAVAILABLE) {
+    return "Bình luận gốc đã bị ẩn hoặc xóa nên không thể trả lời tiếp.";
+  }
+  if (apiError.errorCode === BACKEND_ERROR_CODES.COMMUNITY_POST_VERSION_CONFLICT) {
+    return "Bài chia sẻ đã thay đổi trên máy chủ. Toàn bộ nội dung và ảnh bạn đang chỉnh sửa vẫn được giữ nguyên.";
+  }
+  if (apiError.errorCode === BACKEND_ERROR_CODES.COMMUNITY_POST_NOT_FOUND) {
+    return "Bài chia sẻ cộng đồng không tồn tại hoặc không còn hiển thị.";
+  }
+  if (apiError.errorCode === BACKEND_ERROR_CODES.SELF_REPORT_NOT_ALLOWED) {
+    return "Bạn không thể tự báo cáo nội dung của chính mình.";
+  }
+  if (apiError.errorCode === BACKEND_ERROR_CODES.REPORT_ALREADY_OPEN) {
+    return "Bạn đã gửi một báo cáo đang chờ xử lý cho nội dung này.";
+  }
+  if (apiError.errorCode === BACKEND_ERROR_CODES.NOTIFICATION_NOT_FOUND) {
+    return "Thông báo không tồn tại hoặc không thuộc tài khoản hiện tại.";
+  }
+  if (apiError.errorCode === BACKEND_ERROR_CODES.INGREDIENT_ALIAS_CONFLICT) {
+    return "Tên phụ (alias) sau chuẩn hóa đã trùng với một nguyên liệu khác đang tồn tại.";
+  }
+  if (apiError.errorCode === BACKEND_ERROR_CODES.INVALID_INGREDIENT_ALIAS) {
+    return "Tên phụ (alias) của nguyên liệu không hợp lệ (2–120 ký tự, không chứa thẻ HTML).";
+  }
+  if (apiError.errorCode === BACKEND_ERROR_CODES.RATE_LIMIT_EXCEEDED) {
+    return apiError.retryAfter
+      ? `Bạn thao tác quá nhanh. Vui lòng thử lại sau ${apiError.retryAfter} giây.`
+      : "Bạn thao tác quá nhanh. Vui lòng thử lại sau ít phút.";
+  }
+  if (apiError.errorCode === BACKEND_ERROR_CODES.ACCOUNT_LOCKED) {
+    return "Tài khoản của bạn đang tạm khóa.";
+  }
+  if (apiError.errorCode === BACKEND_ERROR_CODES.ACCOUNT_DISABLED) {
+    return "Tài khoản của bạn đã bị vô hiệu hóa.";
+  }
+  return apiError.message || fallbackSafeMessageByStatus(apiError.status);
 }

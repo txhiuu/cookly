@@ -1,7 +1,7 @@
 package com.cookly.recipe.entity;
 
 /**
- * Immutable moderation and recipe lifecycle actions persisted to {@code moderation_logs} (V7).
+ * Immutable moderation and lifecycle actions persisted to {@code moderation_logs} (V7, extended in V14).
  */
 public enum ModerationAction {
     CREATE,
@@ -14,5 +14,6 @@ public enum ModerationAction {
     RESTORE,
     SOFT_DELETE,
     IMPORT_CREATE,
-    IMPORT_UPDATE
+    IMPORT_UPDATE,
+    RESTORE_REVIEW
 }

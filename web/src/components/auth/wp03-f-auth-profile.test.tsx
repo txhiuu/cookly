@@ -6,7 +6,8 @@ import type { AuthSessionResult, UserResponse } from "@/features/auth/types";
 import { ApiError, BACKEND_ERROR_CODES } from "@/lib/errors";
 
 const mockUseAuth = vi.fn();
-const mockFetchCurrentUser = vi.fn();
+const mockFetchMyProfile = vi.fn();
+const mockUpdateMyProfile = vi.fn();
 const mockRouterReplace = vi.fn();
 const mockSearchParamsGet = vi.fn();
 
@@ -19,12 +20,13 @@ vi.mock("@/components/providers/AuthProvider", () => ({
   useAuth: () => mockUseAuth(),
 }));
 
-vi.mock("@/features/auth/auth-service", async (importOriginal) => {
+vi.mock("@/features/profile/profile-api", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("@/features/auth/auth-service")>();
+    await importOriginal<typeof import("@/features/profile/profile-api")>();
   return {
     ...actual,
-    fetchCurrentUser: (signal?: AbortSignal) => mockFetchCurrentUser(signal),
+    fetchMyProfile: (signal?: AbortSignal) => mockFetchMyProfile(signal),
+    updateMyProfile: (...args: unknown[]) => mockUpdateMyProfile(...args),
   };
 });
 
@@ -329,7 +331,7 @@ describe("WP03-F Auth & Profile Components", () => {
     expect(screen.queryByText("minh@cookly.vn")).not.toBeInTheDocument();
   });
 
-  it("renders read-only authenticated ProfileView with honest deferred notices, zero fake save/upload controls, and logout / logout-all actions", async () => {
+  it("renders editable authenticated ProfileView connected to GET/PUT /profile, updates profile cleanly without fake file upload, and preserves logout / logout-all", async () => {
     const logoutMock = vi
       .fn()
       .mockResolvedValue({
@@ -344,9 +346,14 @@ describe("WP03-F Auth & Profile Components", () => {
       serverRevoked: true,
       revokedSessions: 4,
     });
-    mockFetchCurrentUser.mockResolvedValue({
+    mockFetchMyProfile.mockResolvedValue({
       ...SAMPLE_USER,
-      bio: "Đã đồng bộ từ /auth/me",
+      bio: "Đã đồng bộ từ /profile",
+    });
+    mockUpdateMyProfile.mockResolvedValue({
+      ...SAMPLE_USER,
+      fullName: "Nguyễn Minh Bếp Việt",
+      bio: "Hồ sơ đã cập nhật",
     });
 
     mockUseAuth.mockReturnValue(
@@ -369,24 +376,30 @@ describe("WP03-F Auth & Profile Components", () => {
     expect(screen.getByText("Quản trị viên")).toBeInTheDocument();
     expect(screen.getByText("Thành viên")).toBeInTheDocument();
     expect(screen.getByText("Đã xác minh email")).toBeInTheDocument();
-    expect(screen.getByText("Hồ sơ chỉ đọc")).toBeInTheDocument();
+    expect(screen.getByText("Hồ sơ thành viên")).toBeInTheDocument();
 
-    // Syncs with GET /auth/me
+    // Syncs with GET /api/v1/profile
     expect(
-      await screen.findByText("Đã đồng bộ từ /auth/me"),
+      await screen.findByText("Đã đồng bộ từ /profile"),
     ).toBeInTheDocument();
-    expect(mockFetchCurrentUser).toHaveBeenCalled();
+    expect(mockFetchMyProfile).toHaveBeenCalled();
 
-    // Strictly forbids fake Save buttons, file uploads, and fake My Recipes lists
+    // Strictly forbids fake file upload controls; links to /favorites cleanly
     expect(container.querySelector('input[type="file"]')).toBeNull();
     expect(
-      screen.queryByRole("button", { name: /Lưu/i }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.getByText(/chế độ chỉ đọc trực tiếp từ phiên xác thực hiện tại/i),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Tính năng sắp ra mắt")).toBeInTheDocument();
+      screen.getByRole("link", { name: "Công thức đã lưu" }),
+    ).toHaveAttribute("href", "/favorites");
     expect(screen.queryByText(/WP03-/i)).not.toBeInTheDocument();
+
+    // Submits real profile edit to PUT /api/v1/profile
+    fireEvent.change(screen.getByLabelText(/Họ và tên/i), {
+      target: { value: "Nguyễn Minh Bếp Việt" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
+    await waitFor(() => expect(mockUpdateMyProfile).toHaveBeenCalledTimes(1));
+    expect(
+      await screen.findByText("Đã lưu thay đổi hồ sơ"),
+    ).toBeInTheDocument();
 
     // Confirmation gate for logout-all
     fireEvent.click(

@@ -242,8 +242,27 @@ describe("WP03-E Recipe Detail & Cooking Experience", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("29.5 g")).toBeInTheDocument();
 
-    // No synthetic popularity metrics
-    expect(container.textContent).not.toMatch(/lượt xem|đánh giá|yêu thích/i);
+    // No synthetic views metrics; Favorite, Community link & Report trigger present
+    expect(container.textContent).not.toMatch(/lượt xem/i);
+    const cookingModeLinks = screen.getAllByRole("link", {
+      name: /Chế độ nấu tập trung/i,
+    });
+    expect(cookingModeLinks.length).toBeGreaterThanOrEqual(1);
+    for (const link of cookingModeLinks) {
+      expect(link).toHaveAttribute(
+        "href",
+        "/recipes/pho-bo-ha-noi-gia-truyen/cooking",
+      );
+    }
+    expect(
+      screen.getByRole("button", { name: /Lưu công thức/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Xem thành phẩm cộng đồng/i }),
+    ).toHaveAttribute("href", "/community?recipeId=rec-1");
+    expect(
+      screen.getByRole("button", { name: /Báo cáo công thức/i }),
+    ).toBeInTheDocument();
   });
 
   it("omits optional missing fields cleanly (null category/nutrition/description/coverImage fallback)", () => {

@@ -51,6 +51,7 @@ import {
   type MediaUploadResponse,
 } from "@/features/media/media-api";
 import { normalizeApiError } from "@/lib/errors";
+import { AliasTagInput } from "./AliasTagInput";
 import { SlideOverDrawer } from "./SlideOverDrawer";
 import { UnitTagInput } from "./UnitTagInput";
 
@@ -103,6 +104,7 @@ function IngredientFormDrawerSession({
   const groupFieldId = `${formId}-ingredientGroup`;
   const defaultUnitFieldId = `${formId}-defaultUnit`;
   const allowedUnitsFieldId = `${formId}-allowedUnits`;
+  const aliasesFieldId = `${formId}-aliases`;
   const activeFieldId = `${formId}-active`;
   const imageUrlFieldId = `${formId}-imageUrl`;
 
@@ -140,6 +142,7 @@ function IngredientFormDrawerSession({
   const watchedGroup = useWatch({ control, name: "ingredientGroup" }) ?? "OTHER";
   const watchedDefaultUnit = useWatch({ control, name: "defaultUnit" }) ?? "";
   const watchedAllowedUnits = useWatch({ control, name: "allowedUnits" }) ?? [];
+  const watchedAliases = useWatch({ control, name: "aliases" }) ?? [];
   const watchedImageUrl = useWatch({ control, name: "imageUrl" }) ?? "";
   const watchedImagePublicId = useWatch({ control, name: "imagePublicId" }) ?? null;
 
@@ -562,6 +565,23 @@ function IngredientFormDrawerSession({
             </span>
           </div>
         </FormField>
+
+        <AliasTagInput
+          inputId={aliasesFieldId}
+          canonicalName={watchedName}
+          aliases={watchedAliases}
+          errorMessage={errors.aliases?.message}
+          disabled={isSubmitting}
+          onClearExternalError={() => {
+            clearErrors("aliases");
+          }}
+          onChange={(nextAliases) =>
+            setValue("aliases", nextAliases, {
+              shouldDirty: true,
+              shouldValidate: true,
+            })
+          }
+        />
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <FormField

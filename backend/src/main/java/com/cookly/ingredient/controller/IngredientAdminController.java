@@ -156,15 +156,15 @@ public class IngredientAdminController {
     @PostMapping
     @Operation(
             summary = "Create a new standardized master ingredient (Admin)",
-            description = "Creates a dictionary ingredient. Server derives `normalizedName` via Vietnamese diacritic folding (never client-supplied), ensures `defaultUnit` is preserved first in deduplicated `allowedUnits`, and enforces partial uniqueness on active `code` and `normalizedName`.",
+            description = "Creates a dictionary ingredient with optional `aliases` (<= 30). Server derives `normalizedName` via Vietnamese diacritic folding (never client-supplied), ensures `defaultUnit` is preserved first in deduplicated `allowedUnits`, and enforces global partial uniqueness across canonical names and aliases in `ingredient_terms`.",
             security = @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH_SCHEME_NAME)
     )
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "Ingredient created successfully"),
-            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "Bean Validation failure, invalid group/units, or unsafe URL/HTML", content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "Bean Validation failure, invalid group/units/aliases, or unsafe URL/HTML", content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "Missing or invalid Bearer JWT", content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "Authenticated user lacks ROLE_ADMIN", content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Duplicate active ingredient code or normalized name", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Duplicate active ingredient code, normalized name, or alias conflict", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
     public ResponseEntity<ApiResponse<IngredientResponse>> createIngredient(
             @Valid @RequestBody CreateIngredientRequest request,
@@ -185,16 +185,16 @@ public class IngredientAdminController {
     @PutMapping("/{id}")
     @Operation(
             summary = "Update an existing master ingredient (Admin)",
-            description = "Replaces master ingredient attributes by ID, recomputing `normalizedName`, enforcing `defaultUnit` membership in `allowedUnits`, and checking uniqueness against other non-deleted rows.",
+            description = "Replaces master ingredient attributes and `aliases` by ID, recomputing `normalizedName`, enforcing `defaultUnit` membership in `allowedUnits`, and checking global term uniqueness in `ingredient_terms` against other non-deleted rows.",
             security = @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH_SCHEME_NAME)
     )
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Ingredient updated successfully"),
-            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "Validation failure, unsafe URL/HTML, or invalid UUID", content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "Validation failure, unsafe URL/HTML, invalid aliases, or invalid UUID", content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "Missing or invalid Bearer JWT", content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "Authenticated user lacks ROLE_ADMIN", content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Ingredient not found or soft-deleted", content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Duplicate active ingredient code or normalized name", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Duplicate active ingredient code, normalized name, or alias conflict", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
     public ResponseEntity<ApiResponse<IngredientResponse>> updateIngredient(
             @Parameter(description = "Ingredient UUID", required = true)

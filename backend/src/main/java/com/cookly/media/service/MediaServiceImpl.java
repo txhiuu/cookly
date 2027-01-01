@@ -453,6 +453,7 @@ public class MediaServiceImpl implements MediaService {
             case RECIPE_IMAGE -> "recipes";
             case CATEGORY_IMAGE -> "categories";
             case INGREDIENT_IMAGE -> "ingredients";
+            case COMMUNITY_POST_IMAGE -> "community";
         };
     }
 
@@ -498,7 +499,7 @@ public class MediaServiceImpl implements MediaService {
         if (scope == null) {
             throw new BadRequestException("INVALID_MEDIA_SCOPE", "Media upload scope must not be null");
         }
-        if (!isAdmin && scope != MediaAssetScope.RECIPE_IMAGE) {
+        if (!isAdmin && scope != MediaAssetScope.RECIPE_IMAGE && scope != MediaAssetScope.COMMUNITY_POST_IMAGE) {
             throw new ForbiddenException(
                     "MEDIA_SCOPE_FORBIDDEN",
                     "Only administrators may upload " + scope.name() + " assets"

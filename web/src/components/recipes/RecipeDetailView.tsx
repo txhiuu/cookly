@@ -5,9 +5,14 @@ import {
   Clock,
   Flame,
   Hourglass,
+  MessageSquareHeart,
+  Timer,
   Users,
 } from "lucide-react";
 import Link from "next/link";
+import { RecipeFavoriteButton } from "@/components/favorites/RecipeFavoriteButton";
+import { RecipeDetailCommunityPanel } from "@/components/interactions/RecipeDetailCommunityPanel";
+import { ReportTargetButton } from "@/components/moderation/ReportTargetButton";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { CloudinaryImage } from "@/components/ui/cloudinary-image";
@@ -19,7 +24,10 @@ import {
   hasRenderableNutrition,
   resolveRecipeMedia,
 } from "@/features/recipes/recipe-detail-helpers";
-import { buildExploreHref } from "@/features/recipes/recipe-directory-params";
+import {
+  buildExploreHref,
+} from "@/features/recipes/recipe-directory-params";
+import { buildRecipeCookingModeHref } from "@/features/recipes/recipe-detail-helpers";
 import type { PublicRecipeDetail } from "@/features/recipes/types";
 import { RecipeCookingExperience } from "./RecipeCookingExperience";
 
@@ -106,6 +114,7 @@ export function RecipeDetailView({ recipe }: RecipeDetailViewProps) {
     recipe.totalTimeMinutes > 0
       ? recipe.totalTimeMinutes
       : recipe.prepTimeMinutes + recipe.cookTimeMinutes;
+  const cookingModeHref = buildRecipeCookingModeHref(recipe.slug);
 
   return (
     <article className="pb-14 sm:pb-18">
@@ -252,7 +261,7 @@ export function RecipeDetailView({ recipe }: RecipeDetailViewProps) {
                   </dd>
                 </div>
 
-                {caloriesText && (
+                {caloriesText ? (
                   <div className="col-span-2 rounded-[var(--radius-control)] border border-border bg-butter-tint/55 p-3 sm:col-span-4">
                     <dt className="inline-flex items-center gap-1.5 text-xs font-medium text-on-butter">
                       <Flame
@@ -266,6 +275,19 @@ export function RecipeDetailView({ recipe }: RecipeDetailViewProps) {
                       {recipe.nutrition?.servingUnit?.trim()
                         ? ` / ${recipe.nutrition.servingUnit.trim()}`
                         : " / khẩu phần"}
+                    </dd>
+                  </div>
+                ) : (
+                  <div className="col-span-2 rounded-[var(--radius-control)] border border-border bg-surface p-3 sm:col-span-4">
+                    <dt className="inline-flex items-center gap-1.5 text-xs text-text-muted">
+                      <Flame
+                        className="h-3.5 w-3.5 text-text-muted"
+                        aria-hidden="true"
+                      />
+                      <span>Năng lượng:</span>
+                    </dt>{" "}
+                    <dd className="inline text-sm text-text-muted">
+                      Chưa có dữ liệu dinh dưỡng
                     </dd>
                   </div>
                 )}
@@ -312,6 +334,48 @@ export function RecipeDetailView({ recipe }: RecipeDetailViewProps) {
                   )}
                 </div>
               )}
+
+              {/* Cooking Mode, Favorite, Community & Report Actions */}
+              <div className="mt-5 flex flex-wrap items-center gap-3">
+                {cookingModeHref && (
+                  <Link
+                    href={cookingModeHref}
+                    className={buttonVariants({
+                      variant: "primary",
+                      size: "sm",
+                      className: "min-h-11",
+                    })}
+                  >
+                    <Timer className="h-4 w-4" aria-hidden="true" />
+                    <span>Chế độ nấu tập trung</span>
+                  </Link>
+                )}
+                <RecipeFavoriteButton
+                  recipeId={recipe.id}
+                  recipeTitle={recipe.title}
+                  initialFavorited={recipe.viewerFavorited ?? null}
+                  initialFavoriteCount={recipe.favoriteCount ?? 0}
+                  variant="pill"
+                />
+                <Link
+                  href={`/community?recipeId=${encodeURIComponent(recipe.id)}`}
+                  className={buttonVariants({ variant: "outline", size: "sm", className: "min-h-11" })}
+                >
+                  <MessageSquareHeart className="h-4 w-4 text-sage-ink" aria-hidden="true" />
+                  <span>Xem thành phẩm cộng đồng</span>
+                </Link>
+                <ReportTargetButton
+                  targetType="RECIPE"
+                  targetId={recipe.id}
+                  targetLabel={recipe.title}
+                  targetOwnerId={recipe.author?.id ?? null}
+                  label="Báo cáo công thức"
+                  ownContentLabel="Công thức của bạn"
+                  variant="outline"
+                  size="sm"
+                  className="min-h-11"
+                />
+              </div>
 
               {/* Clickable Tags */}
               {recipe.tags.length > 0 && (
@@ -375,6 +439,12 @@ export function RecipeDetailView({ recipe }: RecipeDetailViewProps) {
       <section aria-label="Chi tiết chế biến công thức" className="pt-8 sm:pt-12">
         <Container className="space-y-10">
           <RecipeCookingExperience recipe={recipe} />
+
+          <RecipeDetailCommunityPanel
+            recipeId={recipe.id}
+            recipeTitle={recipe.title}
+            recipeAuthorId={recipe.author?.id ?? null}
+          />
 
           {/* Bottom Discovery Navigation */}
           <div className="flex flex-wrap items-center justify-between gap-4 rounded-[var(--radius-panel)] border border-border bg-surface-tint px-5 py-5 sm:px-6">

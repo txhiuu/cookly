@@ -20,7 +20,8 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Append-only immutable audit log entry capturing recipe moderation and lifecycle transitions (V7).
+ * Append-only immutable audit log entry capturing recipe moderation transitions (V7)
+ * and review restore transitions (V14).
  */
 @Entity
 @Table(name = "moderation_logs")
@@ -36,6 +37,9 @@ public class ModerationLog {
     @JoinColumn(name = "recipe_id", nullable = false, updatable = false)
     private Recipe recipe;
 
+    @Column(name = "review_id", updatable = false)
+    private UUID reviewId;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "actor_id", nullable = false, updatable = false)
     private User actor;
@@ -44,13 +48,11 @@ public class ModerationLog {
     @Column(name = "action", nullable = false, updatable = false, length = 30)
     private ModerationAction action;
 
-    @Enumerated(EnumType.STRING)
     @Column(name = "from_status", updatable = false, length = 25)
-    private RecipeStatus fromStatus;
+    private String fromStatus;
 
-    @Enumerated(EnumType.STRING)
     @Column(name = "to_status", nullable = false, updatable = false, length = 25)
-    private RecipeStatus toStatus;
+    private String toStatus;
 
     @Column(name = "reason", updatable = false, columnDefinition = "TEXT")
     private String reason;
@@ -70,13 +72,61 @@ public class ModerationLog {
             String reason,
             Instant createdAt
     ) {
+        if (Objects.requireNonNull(action, "action must not be null") == ModerationAction.RESTORE_REVIEW) {
+            throw new IllegalArgumentException("Use ModerationLog.forReviewRestore for review restore entries");
+        }
         this.recipe = Objects.requireNonNull(recipe, "recipe must not be null");
+        this.reviewId = null;
+        this.actor = Objects.requireNonNull(actor, "actor must not be null");
+        this.action = action;
+        this.fromStatus = fromStatus != null ? fromStatus.name() : null;
+        this.toStatus = Objects.requireNonNull(toStatus, "toStatus must not be null").name();
+        this.reason = reason;
+        this.createdAt = Objects.requireNonNull(createdAt, "createdAt must not be null");
+    }
+
+    private ModerationLog(
+            Recipe recipe,
+            UUID reviewId,
+            User actor,
+            ModerationAction action,
+            String fromStatus,
+            String toStatus,
+            String reason,
+            Instant createdAt
+    ) {
+        this.recipe = Objects.requireNonNull(recipe, "recipe must not be null");
+        this.reviewId = Objects.requireNonNull(reviewId, "reviewId must not be null");
         this.actor = Objects.requireNonNull(actor, "actor must not be null");
         this.action = Objects.requireNonNull(action, "action must not be null");
-        this.fromStatus = fromStatus;
+        this.fromStatus = Objects.requireNonNull(fromStatus, "fromStatus must not be null");
         this.toStatus = Objects.requireNonNull(toStatus, "toStatus must not be null");
         this.reason = reason;
         this.createdAt = Objects.requireNonNull(createdAt, "createdAt must not be null");
+    }
+
+    /**
+     * Constructs an immutable V14 review-restore audit row linked to both the review and parent recipe.
+     */
+    public static ModerationLog forReviewRestore(
+            Recipe recipe,
+            UUID reviewId,
+            User actor,
+            String fromStatus,
+            String toStatus,
+            String reason,
+            Instant createdAt
+    ) {
+        return new ModerationLog(
+                recipe,
+                reviewId,
+                actor,
+                ModerationAction.RESTORE_REVIEW,
+                fromStatus,
+                toStatus,
+                reason,
+                createdAt
+        );
     }
 
     public UUID getId() {
@@ -85,6 +135,10 @@ public class ModerationLog {
 
     public Recipe getRecipe() {
         return recipe;
+    }
+
+    public UUID getReviewId() {
+        return reviewId;
     }
 
     public User getActor() {
@@ -96,10 +150,24 @@ public class ModerationLog {
     }
 
     public RecipeStatus getFromStatus() {
-        return fromStatus;
+        if (fromStatus == null || reviewId != null) {
+            return null;
+        }
+        return RecipeStatus.valueOf(fromStatus);
     }
 
     public RecipeStatus getToStatus() {
+        if (reviewId != null) {
+            return null;
+        }
+        return RecipeStatus.valueOf(toStatus);
+    }
+
+    public String getFromStatusValue() {
+        return fromStatus;
+    }
+
+    public String getToStatusValue() {
         return toStatus;
     }
 

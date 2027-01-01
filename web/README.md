@@ -1,14 +1,14 @@
 # Cookly Web Frontend & Admin Dashboard (`web/`)
 
-> **Trạng thái:** `COMPLETED` cho phạm vi **Batch 03 – Web Frontend Core Platform** (`WP03-A`–`WP03-H`) và **Batch 04 – Admin Dashboard & Excel Import** (`WP04-D` / `E1B` / `E2B` / `F` / `G`: `13` Admin Studio routes `/admin/*`, pass `lint`, `typecheck`, `254/254` Vitest tests across `53` files, `next build` `25` routes); **Batch 05+** giữ `NOT_STARTED`.
+> **Trạng thái:** `COMPLETED` cho phạm vi **Batch 03 – Web Frontend Core Platform**, **Batch 04 – Admin Dashboard & Excel Import**, và **Batch 05 – Web Advanced Features** (`WP05-X1`, `WP05-5.1C`, `WP05-5.2B`, `WP05-5.3B`, `WP05-5.4B`, `WP05-Z`: **`35`** compiled Next.js routes, pass `lint`, `typecheck`, **`312/312`** Vitest tests across **`64`** files, `next build`); **Batch 06+** giữ `NOT_STARTED`.
 
 ---
 
 ## 1. Vai trò trong hệ sinh thái
 
 `web/` phục vụ hai trải nghiệm trên cùng một ứng dụng Next.js:
-1. **Public Website (Editorial Food Experience & Authenticated User Authoring)** (`/`, `/explore`, `/search`, `/recipes/[slug]`, `/recipes/new`, `/login`, `/register`, `/profile`)
-2. **Admin Studio (`/admin/*` — `COMPLETED` trong Batch 04)** (`/admin`, `/admin/categories`, `/admin/ingredients`, `/admin/recipes`, `/admin/recipes/new`, `/admin/recipes/[id]`, `/admin/recipes/[id]/edit`, `/admin/recipes/[id]/history`, `/admin/recipes/review`, `/admin/recipes/review/[id]`, `/admin/users`, `/admin/users/[id]`, `/admin/import`)
+1. **Public Website, User Authoring & Web Advanced Features (`COMPLETED` trong Batch 03 & Batch 05)** (`/`, `/explore`, `/search`, `/recipes/[slug]`, `/recipes/[slug]/cooking`, `/recipes/new`, `/favorites`, `/community`, `/community/[postId]`, `/meal-planner`, `/shopping-lists`, `/shopping-lists/[listId]`, `/notifications`, `/login`, `/register`, `/profile`)
+2. **Admin Studio (`/admin/*` — `COMPLETED` trong Batch 04 & mở rộng Moderation Batch 05)** (`/admin`, `/admin/categories`, `/admin/ingredients`, `/admin/recipes`, `/admin/recipes/new`, `/admin/recipes/[id]`, `/admin/recipes/[id]/edit`, `/admin/recipes/[id]/history`, `/admin/recipes/review`, `/admin/recipes/review/[id]`, `/admin/moderation/reports`, `/admin/moderation/reviews/[id]`, `/admin/users`, `/admin/users/[id]`, `/admin/import`)
 
 ---
 

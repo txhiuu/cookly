@@ -8,8 +8,10 @@ import {
   evaluateIngredientSearchInput,
   isIngredientPgTrgmMode,
   normalizeAndOrderAllowedUnits,
+  normalizeIngredientAliases,
   toIngredientUpsertPayload,
   tryAddAllowedUnit,
+  tryAddIngredientAlias,
 } from "./admin-ingredient-schemas";
 import {
   buildAdminIngredientsQueryString,
@@ -248,12 +250,14 @@ describe("admin-ingredient-schemas & admin-ingredients-api", () => {
       ingredientGroup: "OIL_SAUCE",
       defaultUnit: "  ml  ",
       allowedUnits: ["thìa canh", "ml", "lít"],
+      aliases: ["  Mắm   cốt ", "Nước mắm nhĩ", "Mắm cốt"],
       active: true,
       imageUrl: "",
       imagePublicId: null,
     });
     expect(validPayload.allowedUnits).toEqual(["ml", "thìa canh", "lít"]);
     expect(validPayload.defaultUnit).toBe("ml");
+    expect(validPayload.aliases).toEqual(["Mắm cốt"]);
 
     // Validation catches missing defaultUnit, code > 60, name > 120
     expect(
@@ -332,5 +336,40 @@ describe("admin-ingredient-schemas & admin-ingredients-api", () => {
     );
     expect(rateLimited.kind).toBe("RATE_LIMITED");
     expect(rateLimited.retryAfterSeconds).toBe(18);
+  });
+
+  it("validates ingredient aliases locally and maps 409 INGREDIENT_ALIAS_CONFLICT / 400 INVALID_INGREDIENT_ALIAS", () => {
+    expect(tryAddIngredientAlias("Dứa", [], "Dứa").ok).toBe(false);
+    expect(tryAddIngredientAlias("dua", [], "Dứa").ok).toBe(false);
+    expect(tryAddIngredientAlias("Thơm", ["thơm"], "Dứa").ok).toBe(false);
+    expect(tryAddIngredientAlias("<b>Thơm</b>", [], "Dứa").ok).toBe(false);
+    expect(tryAddIngredientAlias("A", [], "Dứa").ok).toBe(false);
+    expect(tryAddIngredientAlias("  Trái   thơm ", [], "Dứa")).toEqual({
+      ok: true,
+      aliases: ["Trái thơm"],
+    });
+    expect(normalizeIngredientAliases(["Thơm", "thơm", "Dứa", "Khóm"], "Dứa")).toEqual([
+      "Thơm",
+      "Khóm",
+    ]);
+
+    const dummyConfig = { headers: {} } as InternalAxiosRequestConfig;
+    const aliasConflict = mapAdminIngredientError(
+      buildAxiosHttpError(dummyConfig, 409, {
+        errorCode: BACKEND_ERROR_CODES.INGREDIENT_ALIAS_CONFLICT,
+        message: "Alias 'Thơm' is already used by another ingredient",
+      }),
+    );
+    expect(aliasConflict.kind).toBe("CONFLICT");
+    expect(aliasConflict.fieldErrors.aliases).toBeTruthy();
+
+    const invalidAlias = mapAdminIngredientError(
+      buildAxiosHttpError(dummyConfig, 400, {
+        errorCode: BACKEND_ERROR_CODES.INVALID_INGREDIENT_ALIAS,
+        message: "Alias contains unsafe characters",
+      }),
+    );
+    expect(invalidAlias.kind).toBe("VALIDATION");
+    expect(invalidAlias.fieldErrors.aliases).toBeTruthy();
   });
 });

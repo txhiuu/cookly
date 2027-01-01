@@ -71,7 +71,7 @@ public class MediaController {
     @PostMapping(value = "/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(
             summary = "Upload image asset to staging",
-            description = "Uploads a validated raster image (`JPEG`, `PNG`, or static `WebP`; max 5 MB application limit, 4096x4096, 16,777,216 pixels) to Cloudinary using server-generated paths under a durable `UPLOAD_PENDING` -> `STAGED` state machine. `USER` may upload `RECIPE_IMAGE` only; `ADMIN` may upload `RECIPE_IMAGE`, `CATEGORY_IMAGE`, or `INGREDIENT_IMAGE`. Protected by distributed per-USER and per-IP rate limiting.",
+            description = "Uploads a validated raster image (`JPEG`, `PNG`, or static `WebP`; max 5 MB application limit, 4096x4096, 16,777,216 pixels) to Cloudinary using server-generated paths under a durable `UPLOAD_PENDING` -> `STAGED` state machine. `USER` may upload `RECIPE_IMAGE` and `COMMUNITY_POST_IMAGE`; `ADMIN` may upload all scopes including `CATEGORY_IMAGE` and `INGREDIENT_IMAGE`. Protected by distributed per-USER and per-IP rate limiting.",
             security = @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH_SCHEME_NAME)
     )
     @ApiResponses({
@@ -97,7 +97,7 @@ public class MediaController {
             )
             @RequestPart("file") MultipartFile file,
             @Parameter(
-                    description = "Target asset domain scope (`RECIPE_IMAGE` for USER/ADMIN; `CATEGORY_IMAGE` and `INGREDIENT_IMAGE` for ADMIN only)",
+                    description = "Target asset domain scope (`RECIPE_IMAGE` and `COMMUNITY_POST_IMAGE` for USER/ADMIN; `CATEGORY_IMAGE` and `INGREDIENT_IMAGE` for ADMIN only)",
                     required = true,
                     schema = @Schema(implementation = MediaAssetScope.class)
             )
@@ -199,7 +199,7 @@ public class MediaController {
         } catch (IllegalArgumentException ex) {
             throw new BadRequestException(
                     "INVALID_MEDIA_SCOPE",
-                    "Invalid media scope; permitted values are RECIPE_IMAGE, CATEGORY_IMAGE, INGREDIENT_IMAGE"
+                    "Invalid media scope; permitted values are RECIPE_IMAGE, CATEGORY_IMAGE, INGREDIENT_IMAGE, COMMUNITY_POST_IMAGE"
             );
         }
     }

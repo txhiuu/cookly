@@ -2,6 +2,18 @@
 # Cookly Monorepo - .gitignore
 # ==============================================================================
 
+# --- Root Allowlist Policy (GitHub Cleanliness) ---
+# Ignore everything at repository root by default; allowlist only core directories
+# and root configuration files intended for GitHub.
+/*
+!/backend/
+!/mobile/
+!/web/
+!/.env.example
+!/.gitignore
+!/compose.yaml
+!/README.md
+
 # --- Operating System & Editor / IDE ---
 .DS_Store
 Thumbs.db
@@ -23,15 +35,19 @@ desktop.ini
 
 # --- Environment Variables & Secrets ---
 .env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
+.env.*
+!.env.example
+!backend/.env.example
+!web/.env.example
+!mobile/.env.example
 *.pem
 *.key
 *.p12
 *.jks
 *.keystore
+*.sqlite
+*.sqlite3
+*.db
 
 # --- Logs & Temporary Files ---
 logs/
@@ -96,4 +112,3 @@ coverage/
 test-results/
 playwright-report/
 *.zip
-!docs/templates/*.zip

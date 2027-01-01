@@ -20,9 +20,17 @@ import java.util.UUID;
 /**
  * Persistence and specification repository for {@link Recipe} aggregate roots.
  */
-public interface RecipeRepository extends JpaRepository<Recipe, UUID>, JpaSpecificationExecutor<Recipe> {
+public interface RecipeRepository extends JpaRepository<Recipe, UUID>, JpaSpecificationExecutor<Recipe>, RecipeSmartSearchRepository {
 
     Optional<Recipe> findByIdAndDeletedAtIsNull(UUID id);
+
+    @EntityGraph(attributePaths = {"category", "author"})
+    @Query("SELECT r FROM Recipe r WHERE r.id IN :ids AND r.status = com.cookly.recipe.entity.RecipeStatus.PUBLISHED AND r.deletedAt IS NULL")
+    List<Recipe> findAllPublishedWithDetailsByIdIn(@Param("ids") Collection<UUID> ids);
+
+    @EntityGraph(attributePaths = {"category", "author"})
+    @Query("SELECT r FROM Recipe r WHERE r.id IN :ids")
+    List<Recipe> findAllWithDetailsByIdIn(@Param("ids") Collection<UUID> ids);
 
     @EntityGraph(attributePaths = {"category", "author", "reviewedBy"})
     Optional<Recipe> findWithDetailsByIdAndDeletedAtIsNull(UUID id);

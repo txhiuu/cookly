@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
+import { apiClient } from "@/lib/api-client";
+import { ApiError } from "@/lib/errors";
 import {
   buildPublicRecipesQueryString,
+  executeSmartIngredientSearch,
   fetchPublicRecipeDetail,
   fetchPublicRecipes,
   filterEasyRecipes,
@@ -447,5 +450,108 @@ describe("WP03-E fetchPublicRecipeDetail (RSC & security boundary)", () => {
     expect(offlineRes.fetchStatus).toBe("ERROR");
     expect(offlineRes.errorCode).toBe("BACKEND_UNAVAILABLE");
     expect(offlineRes.errorMessage).not.toContain("ECONNREFUSED");
+  });
+});
+
+describe("WP05-5.2B Nutrition query serialization & Smart Ingredient Search API", () => {
+  it("forwards nutrition filters including explicit 0 values in GET /recipes query string", async () => {
+    let capturedUrl = "";
+    const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
+      capturedUrl = String(input);
+      return new Response(
+        JSON.stringify({
+          success: true,
+          status: 200,
+          data: [],
+          meta: { page: 0, size: 12, totalElements: 0, totalPages: 0, hasNext: false },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }) as unknown as typeof fetch;
+
+    await fetchPublicRecipes(
+      {
+        maxCalories: 0,
+        minProteinG: 0,
+        maxCarbsG: 35.5,
+        maxFatG: 12,
+        hasNutrition: false,
+      },
+      { fetchFn: mockFetch, apiBaseUrl: "http://localhost:8080/api/v1" },
+    );
+
+    const parsed = new URL(capturedUrl);
+    expect(parsed.searchParams.get("maxCalories")).toBe("0");
+    expect(parsed.searchParams.get("minProteinG")).toBe("0");
+    expect(parsed.searchParams.get("maxCarbsG")).toBe("35.5");
+    expect(parsed.searchParams.get("maxFatG")).toBe("12");
+    expect(parsed.searchParams.get("hasNutrition")).toBe("false");
+  });
+
+  it("executes POST /recipes/search/smart-ingredients honoring OPD-04 & bounds and normalizes response", async () => {
+    const postSpy = vi.spyOn(apiClient, "post").mockResolvedValueOnce({
+      data: {
+        success: true,
+        status: 200,
+        data: [
+          {
+            recipe: makeRecipe({ id: "rec-smart-1", title: "Canh chua Dứa", calories: 0 }),
+            matchedCount: 2,
+            totalRequiredIngredients: 3,
+            missingCount: 1,
+            matchRatio: "0.6667",
+            matchedIngredients: ["Dứa", "Cà chua"],
+            missingIngredients: ["Cá lóc"],
+            resolvedByAliases: [
+              {
+                input: "Thơm",
+                ingredientId: "ing-dua",
+                canonicalName: "Dứa",
+                matchedTerm: "Thơm",
+              },
+            ],
+            unrecognizedInputs: ["Hành tây tím"],
+          },
+        ],
+        meta: { page: 0, size: 12, totalElements: 1, totalPages: 1, hasNext: false },
+      },
+    });
+
+    try {
+      const output = await executeSmartIngredientSearch(
+        {
+          ingredientIds: ["ing-dua"],
+          ingredientNames: ["Cà chua", "Hành tây tím"],
+        },
+        { page: 1, size: 99 },
+      );
+
+      expect(postSpy).toHaveBeenCalledWith(
+        "/recipes/search/smart-ingredients?page=1&size=12",
+        {
+          ingredientIds: ["ing-dua"],
+          ingredientNames: ["Cà chua", "Hành tây tím"],
+        },
+        { signal: undefined },
+      );
+      expect(output.items).toHaveLength(1);
+      expect(output.items[0].recipe.calories).toBe(0);
+      expect(output.items[0].resolvedByAliases[0]?.canonicalName).toBe("Dứa");
+      expect(output.items[0].unrecognizedInputs).toEqual(["Hành tây tím"]);
+
+      postSpy.mockRejectedValueOnce(
+        new ApiError({
+          status: 429,
+          errorCode: "RATE_LIMIT_EXCEEDED",
+          message: "Rate limit exceeded",
+          retryAfter: 12,
+        }),
+      );
+      await expect(
+        executeSmartIngredientSearch({ ingredientNames: ["Dứa"] }),
+      ).rejects.toThrow(/12 giây|quá nhanh/i);
+    } finally {
+      postSpy.mockRestore();
+    }
   });
 });

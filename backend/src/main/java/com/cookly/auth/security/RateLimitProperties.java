@@ -295,6 +295,18 @@ public class RateLimitProperties {
         private PolicySpec importConfirmUser = new PolicySpec(1, 5, 0.05, 1, 900, 0);
         private PolicySpec importConfirmIp = new PolicySpec(1, 10, 0.1, 1, 900, 0);
 
+        private PolicySpec profileWriteUser = new PolicySpec(1, 10, 0.2, 1, 900, 0);
+        private PolicySpec profileWriteIp = new PolicySpec(1, 20, 0.3, 1, 900, 0);
+        private PolicySpec interactionWriteUser = new PolicySpec(1, 40, 1.0, 1, 300, 0);
+        private PolicySpec interactionWriteIp = new PolicySpec(1, 60, 1.5, 1, 300, 0);
+
+        private PolicySpec communityWriteUser = new PolicySpec(1, 25, 0.5, 1, 600, 0);
+        private PolicySpec communityWriteIp = new PolicySpec(1, 45, 1.0, 1, 600, 0);
+        private PolicySpec reportCreateUser = new PolicySpec(1, 15, 0.1, 1, 1800, 0);
+        private PolicySpec reportCreateIp = new PolicySpec(1, 30, 0.25, 1, 1800, 0);
+        private PolicySpec plannerWriteUser = new PolicySpec(1, 30, 0.75, 1, 600, 0);
+        private PolicySpec plannerWriteIp = new PolicySpec(1, 60, 1.5, 1, 600, 0);
+
         public PolicySpec getLoginIp() { return loginIp; }
         public void setLoginIp(PolicySpec v) { if (v != null) this.loginIp = v; }
         public PolicySpec getLoginIpEmail() { return loginIpEmail; }
@@ -357,6 +369,26 @@ public class RateLimitProperties {
         public void setImportConfirmUser(PolicySpec v) { if (v != null) this.importConfirmUser = v; }
         public PolicySpec getImportConfirmIp() { return importConfirmIp; }
         public void setImportConfirmIp(PolicySpec v) { if (v != null) this.importConfirmIp = v; }
+        public PolicySpec getProfileWriteUser() { return profileWriteUser; }
+        public void setProfileWriteUser(PolicySpec v) { if (v != null) this.profileWriteUser = v; }
+        public PolicySpec getProfileWriteIp() { return profileWriteIp; }
+        public void setProfileWriteIp(PolicySpec v) { if (v != null) this.profileWriteIp = v; }
+        public PolicySpec getInteractionWriteUser() { return interactionWriteUser; }
+        public void setInteractionWriteUser(PolicySpec v) { if (v != null) this.interactionWriteUser = v; }
+        public PolicySpec getInteractionWriteIp() { return interactionWriteIp; }
+        public void setInteractionWriteIp(PolicySpec v) { if (v != null) this.interactionWriteIp = v; }
+        public PolicySpec getCommunityWriteUser() { return communityWriteUser; }
+        public void setCommunityWriteUser(PolicySpec v) { if (v != null) this.communityWriteUser = v; }
+        public PolicySpec getCommunityWriteIp() { return communityWriteIp; }
+        public void setCommunityWriteIp(PolicySpec v) { if (v != null) this.communityWriteIp = v; }
+        public PolicySpec getReportCreateUser() { return reportCreateUser; }
+        public void setReportCreateUser(PolicySpec v) { if (v != null) this.reportCreateUser = v; }
+        public PolicySpec getReportCreateIp() { return reportCreateIp; }
+        public void setReportCreateIp(PolicySpec v) { if (v != null) this.reportCreateIp = v; }
+        public PolicySpec getPlannerWriteUser() { return plannerWriteUser; }
+        public void setPlannerWriteUser(PolicySpec v) { if (v != null) this.plannerWriteUser = v; }
+        public PolicySpec getPlannerWriteIp() { return plannerWriteIp; }
+        public void setPlannerWriteIp(PolicySpec v) { if (v != null) this.plannerWriteIp = v; }
 
         public RateLimitPolicy toLoginIpPolicy() { return loginIp.toPolicy("LOGIN_IP", RateLimitOperation.LOGIN); }
         public RateLimitPolicy toLoginIpEmailPolicy() { return loginIpEmail.toPolicy("LOGIN_IP_EMAIL", RateLimitOperation.LOGIN); }
@@ -389,6 +421,16 @@ public class RateLimitProperties {
         public RateLimitPolicy toImportPreviewIpPolicy() { return importPreviewIp.toPolicy("IMPORT_PREVIEW_IP", RateLimitOperation.IMPORT_PREVIEW); }
         public RateLimitPolicy toImportConfirmUserPolicy() { return importConfirmUser.toPolicy("IMPORT_CONFIRM_USER", RateLimitOperation.IMPORT_CONFIRM); }
         public RateLimitPolicy toImportConfirmIpPolicy() { return importConfirmIp.toPolicy("IMPORT_CONFIRM_IP", RateLimitOperation.IMPORT_CONFIRM); }
+        public RateLimitPolicy toProfileWriteUserPolicy() { return profileWriteUser.toPolicy("PROFILE_WRITE_USER", RateLimitOperation.PROFILE_WRITE); }
+        public RateLimitPolicy toProfileWriteIpPolicy() { return profileWriteIp.toPolicy("PROFILE_WRITE_IP", RateLimitOperation.PROFILE_WRITE); }
+        public RateLimitPolicy toInteractionWriteUserPolicy() { return interactionWriteUser.toPolicy("INTERACTION_WRITE_USER", RateLimitOperation.INTERACTION_WRITE); }
+        public RateLimitPolicy toInteractionWriteIpPolicy() { return interactionWriteIp.toPolicy("INTERACTION_WRITE_IP", RateLimitOperation.INTERACTION_WRITE); }
+        public RateLimitPolicy toCommunityWriteUserPolicy() { return communityWriteUser.toPolicy("COMMUNITY_WRITE_USER", RateLimitOperation.COMMUNITY_WRITE); }
+        public RateLimitPolicy toCommunityWriteIpPolicy() { return communityWriteIp.toPolicy("COMMUNITY_WRITE_IP", RateLimitOperation.COMMUNITY_WRITE); }
+        public RateLimitPolicy toReportCreateUserPolicy() { return reportCreateUser.toPolicy("REPORT_CREATE_USER", RateLimitOperation.REPORT_CREATE); }
+        public RateLimitPolicy toReportCreateIpPolicy() { return reportCreateIp.toPolicy("REPORT_CREATE_IP", RateLimitOperation.REPORT_CREATE); }
+        public RateLimitPolicy toPlannerWriteUserPolicy() { return plannerWriteUser.toPolicy("PLANNER_WRITE_USER", RateLimitOperation.PLANNER_WRITE); }
+        public RateLimitPolicy toPlannerWriteIpPolicy() { return plannerWriteIp.toPolicy("PLANNER_WRITE_IP", RateLimitOperation.PLANNER_WRITE); }
 
         public void validateAll() {
             toLoginIpPolicy();
@@ -422,6 +464,16 @@ public class RateLimitProperties {
             toImportPreviewIpPolicy();
             toImportConfirmUserPolicy();
             toImportConfirmIpPolicy();
+            toProfileWriteUserPolicy();
+            toProfileWriteIpPolicy();
+            toInteractionWriteUserPolicy();
+            toInteractionWriteIpPolicy();
+            toCommunityWriteUserPolicy();
+            toCommunityWriteIpPolicy();
+            toReportCreateUserPolicy();
+            toReportCreateIpPolicy();
+            toPlannerWriteUserPolicy();
+            toPlannerWriteIpPolicy();
         }
     }
 

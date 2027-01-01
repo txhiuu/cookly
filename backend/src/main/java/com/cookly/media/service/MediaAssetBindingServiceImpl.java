@@ -80,6 +80,44 @@ public class MediaAssetBindingServiceImpl implements MediaAssetBindingService {
             Collection<String> keptPublicIds,
             Map<String, String> existingSavedUrlsByPublicId
     ) {
+        return resolveExistingImagesInternal(
+                MediaAssetScope.RECIPE_IMAGE,
+                "recipe image",
+                keptPublicIds,
+                existingSavedUrlsByPublicId
+        );
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Map<String, ClaimedMediaAsset> claimCommunityPostImages(
+            UUID actorId,
+            boolean isAdmin,
+            Collection<String> publicIds
+    ) {
+        return claimAssetsInternal(actorId, isAdmin, MediaAssetScope.COMMUNITY_POST_IMAGE, publicIds);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Map<String, String> resolveExistingCommunityPostImageUrls(
+            Collection<String> keptPublicIds,
+            Map<String, String> existingSavedUrlsByPublicId
+    ) {
+        return resolveExistingImagesInternal(
+                MediaAssetScope.COMMUNITY_POST_IMAGE,
+                "community post image",
+                keptPublicIds,
+                existingSavedUrlsByPublicId
+        );
+    }
+
+    private Map<String, String> resolveExistingImagesInternal(
+            MediaAssetScope expectedScope,
+            String scopeLabel,
+            Collection<String> keptPublicIds,
+            Map<String, String> existingSavedUrlsByPublicId
+    ) {
         List<String> sortedIds = sortDistinctNonBlank(keptPublicIds);
         if (sortedIds.isEmpty()) {
             return Map.of();
@@ -107,16 +145,16 @@ public class MediaAssetBindingServiceImpl implements MediaAssetBindingService {
                 }
                 continue;
             }
-            if (tracked.getAssetScope() != MediaAssetScope.RECIPE_IMAGE) {
+            if (tracked.getAssetScope() != expectedScope) {
                 throw new BadRequestException(
                         "MEDIA_SCOPE_MISMATCH",
-                        "Media asset scope mismatch for recipe image"
+                        "Media asset scope mismatch for " + scopeLabel
                 );
             }
             if (tracked.getStatus() != MediaAssetStatus.ATTACHED) {
                 throw new ConflictException(
                         "MEDIA_ASSET_NOT_ATTACHED",
-                        "Existing recipe media asset is no longer ATTACHED (status: " + tracked.getStatus() + ")"
+                        "Existing " + scopeLabel + " asset is no longer ATTACHED (status: " + tracked.getStatus() + ")"
                 );
             }
             resolved.put(publicId, requireTrustedSecureUrl(tracked));

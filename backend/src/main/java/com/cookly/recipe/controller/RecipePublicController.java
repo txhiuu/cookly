@@ -24,6 +24,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -42,6 +43,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -59,6 +61,7 @@ import java.util.UUID;
 )
 public class RecipePublicController {
 
+    private static final int MAX_SMART_SEARCH_PAGE_SIZE = 50;
     private static final Sort DEFAULT_SORT = Sort.by(
             Sort.Order.desc("publishedAt"),
             Sort.Order.desc("createdAt"),
@@ -90,7 +93,7 @@ public class RecipePublicController {
     @GetMapping
     @Operation(
             summary = "Search and filter published recipes",
-            description = "Public (GUEST) paginated list strictly returning `PUBLISHED`, non-deleted recipes. Supports keyword `q` (Vietnamese accent-folded & PostgreSQL `pg_trgm`), `category` (UUID, slug, or code), `difficulty`, `maxCookTime`, `maxCalories`, `tag`, and allowlisted sorting.",
+            description = "Public (GUEST) paginated list strictly returning `PUBLISHED`, non-deleted recipes. Supports keyword `q` (Vietnamese accent-folded & PostgreSQL `pg_trgm`), `category` (UUID, slug, or code), `difficulty`, `maxCookTime`, macro nutrition thresholds (`maxCalories`, `minProteinG`, `maxCarbsG`, `maxFatG`, `hasNutrition` with strict `NULL != 0` exclusion), `tag`, and allowlisted sorting.",
             parameters = {
                     @Parameter(
                             name = "sort",
@@ -130,6 +133,21 @@ public class RecipePublicController {
             @RequestParam(name = "maxCalories", required = false)
             @Min(value = 0, message = "maxCalories must be greater than or equal to 0")
             Integer maxCalories,
+            @Parameter(description = "Optional minimum protein grams per serving (>= 0); excludes recipes with NULL protein", example = "20")
+            @RequestParam(name = "minProteinG", required = false)
+            @DecimalMin(value = "0", message = "minProteinG must be greater than or equal to 0")
+            BigDecimal minProteinG,
+            @Parameter(description = "Optional maximum carbohydrate grams per serving (>= 0); excludes recipes with NULL carbs", example = "50")
+            @RequestParam(name = "maxCarbsG", required = false)
+            @DecimalMin(value = "0", message = "maxCarbsG must be greater than or equal to 0")
+            BigDecimal maxCarbsG,
+            @Parameter(description = "Optional maximum fat grams per serving (>= 0); excludes recipes with NULL fat", example = "25")
+            @RequestParam(name = "maxFatG", required = false)
+            @DecimalMin(value = "0", message = "maxFatG must be greater than or equal to 0")
+            BigDecimal maxFatG,
+            @Parameter(description = "Optional nutrition profile presence filter (`true` requires nutrition metrics; `false` requires none)", example = "true")
+            @RequestParam(name = "hasNutrition", required = false)
+            Boolean hasNutrition,
             @Parameter(description = "Optional tag slug or name", example = "bua-sang")
             @RequestParam(name = "tag", required = false)
             String tag,
@@ -142,6 +160,8 @@ public class RecipePublicController {
             @Min(value = 1, message = "Page size must be at least 1")
             @Max(value = PaginationUtils.MAX_PAGE_SIZE, message = "Page size must not exceed " + PaginationUtils.MAX_PAGE_SIZE)
             int size,
+            @Parameter(hidden = true)
+            @AuthenticationPrincipal CooklyUserPrincipal principal,
             HttpServletRequest request
     ) {
         Sort sort = PaginationUtils.parseSort(
@@ -151,12 +171,12 @@ public class RecipePublicController {
                 "recipe"
         );
         RecipeSearchCriteria criteria = RecipeSearchCriteria.forPublic(
-                q, category, difficulty, maxCookTime, maxCalories, tag
+                q, category, difficulty, maxCookTime, maxCalories, minProteinG, maxCarbsG, maxFatG, hasNutrition, tag
         );
-        Page<RecipeSummaryResponse> result = recipeService.searchPublishedRecipes(
-                criteria,
-                PageRequest.of(page, size, sort)
-        );
+        PageRequest pageRequest = PageRequest.of(page, size, sort);
+        Page<RecipeSummaryResponse> result = (principal != null && principal.getId() != null)
+                ? recipeService.searchPublishedRecipes(criteria, pageRequest, principal.getId())
+                : recipeService.searchPublishedRecipes(criteria, pageRequest);
         return ResponseEntity.ok(ApiResponse.ok(
                 "Recipes retrieved successfully",
                 result.getContent(),
@@ -201,9 +221,14 @@ public class RecipePublicController {
             @AuthenticationPrincipal CooklyUserPrincipal principal
     ) {
         UUID parsedId = parseUuidOrNull(slugOrId.trim());
-        RecipeDetailResponse detail = (principal != null && parsedId != null)
-                ? recipeService.getUserRecipeDetail(parsedId, principal.getId())
-                : recipeService.getPublishedRecipeDetail(slugOrId);
+        RecipeDetailResponse detail;
+        if (principal != null && parsedId != null) {
+            detail = recipeService.getUserRecipeDetail(parsedId, principal.getId());
+        } else if (principal != null && principal.getId() != null) {
+            detail = recipeService.getPublishedRecipeDetail(slugOrId, principal.getId());
+        } else {
+            detail = recipeService.getPublishedRecipeDetail(slugOrId);
+        }
         return ResponseEntity.ok(ApiResponse.ok("Recipe retrieved successfully", detail));
     }
 
@@ -240,7 +265,7 @@ public class RecipePublicController {
     @PostMapping("/search/smart-ingredients")
     @Operation(
             summary = "Smart Ingredient Search across published recipes",
-            description = "Public (GUEST) stateless discovery POST endpoint ranking `PUBLISHED`, non-deleted recipes against available pantry `ingredientIds` and/or `ingredientNames` by matchRatio DESC, missingCount ASC, matchedCount DESC, and publishedAt DESC. Protected by distributed IP rate limiting."
+            description = "Public (GUEST) stateless discovery POST endpoint performing exact B-Tree lookup against `ingredient_terms` (canonical names and aliases) and PostgreSQL SQL-pushdown scoring across `PUBLISHED`, non-deleted recipes (`is_optional = FALSE` required denominator, `totalRequired > 0`). Ranks deterministically by matchRatio DESC, missingCount ASC, matchedCount DESC, publishedAt DESC, id ASC (`size <= 50`). Protected by distributed IP rate limiting."
     )
     @SecurityRequirements
     @ApiResponses({
@@ -265,18 +290,20 @@ public class RecipePublicController {
             @RequestParam(defaultValue = "0")
             @Min(value = 0, message = "Page index must be greater than or equal to 0")
             int page,
-            @Parameter(description = "Page size (1..100)", example = "20")
+            @Parameter(description = "Page size (1..50)", example = "20")
             @RequestParam(defaultValue = "" + PaginationUtils.DEFAULT_PAGE_SIZE)
             @Min(value = 1, message = "Page size must be at least 1")
-            @Max(value = PaginationUtils.MAX_PAGE_SIZE, message = "Page size must not exceed " + PaginationUtils.MAX_PAGE_SIZE)
+            @Max(value = MAX_SMART_SEARCH_PAGE_SIZE, message = "Page size must not exceed " + MAX_SMART_SEARCH_PAGE_SIZE)
             int size,
+            @Parameter(hidden = true)
+            @AuthenticationPrincipal CooklyUserPrincipal principal,
             HttpServletRequest httpRequest
     ) {
         recipeRateLimitGuard.guardSmartIngredientSearch(httpRequest);
-        Page<SmartIngredientSearchResult> result = recipeService.smartSearchPublishedRecipes(
-                request,
-                PageRequest.of(page, size)
-        );
+        PageRequest pageRequest = PageRequest.of(page, size);
+        Page<SmartIngredientSearchResult> result = (principal != null && principal.getId() != null)
+                ? recipeService.smartSearchPublishedRecipes(request, pageRequest, principal.getId())
+                : recipeService.smartSearchPublishedRecipes(request, pageRequest);
         return ResponseEntity.ok(ApiResponse.ok(
                 "Smart ingredient search completed successfully",
                 result.getContent(),

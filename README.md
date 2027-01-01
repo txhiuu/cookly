@@ -12,10 +12,11 @@
   - `BATCH 01 – Project Foundation & System Design` (`COMPLETED`)
   - `BATCH 02 – Backend Foundation & Recipe Core` (`COMPLETED` — `WP01`–`WP08`, commit `5cfe782`)
   - `BATCH 03 – Web Frontend Core Platform` (`COMPLETED` — `WP03-A`–`WP03-H`, commit `35aa96c`)
-  - `BATCH 04 – Admin Dashboard & Excel Import` (`COMPLETED` — `WP04-A`–`WP04-G`, `426/426` Backend tests across `106` XMLs, `254/254` Frontend Vitest tests across `53` files, Flyway `V1`–`V11`; sẵn sàng cho `1` consolidated Git commit/push sau nghiệm thu `WP04-G`)
-- **Batch tiếp theo:** `BATCH 05 – Web Advanced Features` (`NOT_STARTED` — chờ sau consolidated commit Batch 04)
-- **Batch 05 – 09:** `NOT_STARTED`
-- Xem bảng theo dõi chi tiết tại [IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
+  - `BATCH 04 – Admin Dashboard & Excel Import` (`COMPLETED` — `WP04-A`–`WP04-G`, commit `2825a2f`)
+  - `BATCH 05 – Web Advanced Features` (`COMPLETED` — `WP05-A/B` → `WP05-Z`, `484/484` Backend tests across `127` XMLs, `312/312` Frontend Vitest tests across `64` files, `35` Next.js routes, Flyway `V1`–`V19`; sẵn sàng cho `1` consolidated Git commit/push sau nghiệm thu `WP05-Z`)
+- **Batch tiếp theo:** `BATCH 06 – Web Release & Mobile Preparation` (`NOT_STARTED` — chờ sau consolidated commit Batch 05)
+- **Batch 06 – 09:** `NOT_STARTED`
+- Trạng thái chi tiết từng giai đoạn và tài liệu thiết kế nội bộ được quản lý cục bộ bên ngoài phạm vi repository GitHub.
 
 ---
 
@@ -23,11 +24,9 @@
 
 ```text
 cookly/
-├── docs/           # Tài liệu kiến trúc, lộ trình, DB, API, UI/UX, Import & ADRs
 ├── backend/        # Spring Boot 4.2.1 Modular Monolith REST API (Java 21 LTS, Maven)
 ├── web/            # Next.js 16.5.3 App Router + TypeScript + Tailwind CSS 4.3.3
 ├── mobile/         # Giữ chỗ cho React Native + Expo (triển khai từ Batch 07)
-├── database/       # Tài liệu & script phụ trợ DB (Flyway SQL migrations tạo ở Batch 02)
 ├── compose.yaml    # Docker Compose chạy PostgreSQL 18 (postgres:18-alpine)
 ├── .env.example    # Mẫu biến môi trường dùng chung cho Docker, Backend & Web
 ├── .gitignore      # Quy tắc ignore cho toàn bộ Monorepo
@@ -105,18 +104,11 @@ npm run build
 
 ---
 
-## 5. Hệ thống tài liệu nền tảng (`docs/`)
+## 5. Tài liệu mô-đun & OpenAPI trong Repository
 
-| Tài liệu | Mục đích chính |
+| Tài liệu / Điểm truy cập | Mục đích chính |
 | :--- | :--- |
-| [PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md) | Tổng quan sản phẩm, đối tượng người dùng, 3 vai trò, 23 nhóm tính năng và tech stack |
-| [MASTER_ROADMAP.md](docs/MASTER_ROADMAP.md) | Lộ trình chi tiết 9 Batch, các Phase, deliverables và tiêu chí nghiệm thu |
-| [IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) | Bảng theo dõi trạng thái triển khai chính thức của toàn dự án |
-| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Kiến trúc Monorepo, Backend Modular Monolith và các luồng giao tiếp hệ thống |
-| [DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) | Đề xuất thiết kế PostgreSQL Schema, bảng, khóa ngoại và quan hệ nghiệp vụ |
-| [API_DOCUMENTATION.md](docs/API_DOCUMENTATION.md) | Nguyên tắc thiết kế REST API và danh mục các API module đề xuất |
-| [CODING_CONVENTIONS.md](docs/CODING_CONVENTIONS.md) | Quy chuẩn lập trình cho Next.js, React Native/Expo, Spring Boot và Git |
-| [DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) | Nhận diện thương hiệu COOKLY, bảng màu, typography, spacing và định hướng UI/UX Web & Mobile |
-| [IMPORT_TEMPLATE_GUIDE.md](docs/IMPORT_TEMPLATE_GUIDE.md) | Đặc tả hệ thống Import công thức hàng loạt bằng gói ZIP + Excel 4 sheet & quy trình duyệt |
-| [ARCHITECTURE_DECISIONS.md](docs/ARCHITECTURE_DECISIONS.md) | Các quyết định kiến trúc (ADRs) đã thống nhất và lý do lựa chọn |
-| [Postman Backend API Collection](docs/postman/README.md) | Bộ Postman Collection **15 thư mục (`94` requests)** (Auth, Catalog, Recipes + `If-Match`/`version`, Media, Admin Governance & User Concurrency, Bulk ZIP/Excel Import) & Environment phi-secret |
+| [Backend README](backend/README.md) | Hướng dẫn chạy Spring Boot 4.2.1, cấu hình môi trường, Rate Limit, Media & Production checklist |
+| [Web README](web/README.md) | Hướng dẫn chạy Next.js 16.5.3 App Router, kiến trúc UI/UX và lệnh kiểm thử `web/` |
+| [Mobile README](mobile/README.md) | Định hướng giữ chỗ cho ứng dụng React Native + Expo (từ Batch 07) |
+| `http://localhost:8080/swagger-ui.html` | Swagger UI & đặc tả OpenAPI 3 (`/v3/api-docs`) khi khởi chạy Backend local |

@@ -720,7 +720,7 @@ class RecipeServiceIntegrationTest {
 
         assertThat(pageOf2.getTotalElements()).isEqualTo(11);
         assertThat(pageOf10.getContent()).hasSize(10);
-        assertThat(queriesFor2).isLessThanOrEqualTo(7);
+        assertThat(queriesFor2).isLessThanOrEqualTo(8); // +1 constant IN query for recipe_engagement_stats (V12)
         assertThat(queriesFor10).isEqualTo(queriesFor2);
 
         // Filter by maxCalories (only recipes with calories <= 350; recipes with NULL nutrition excluded)
@@ -849,17 +849,24 @@ class RecipeServiceIntegrationTest {
         assertThat(defaultResult.getContent().get(1).recipe().recipeCode()).isEqualTo("RCP_SMART_2");
         assertThat(defaultResult.getContent().get(1).matchRatio()).isEqualByComparingTo("0.5000");
         assertThat(defaultResult.getContent().get(1).missingIngredients()).containsExactly("Thịt heo");
-        assertThat(smartSqlCount).isLessThanOrEqualTo(7);
+        assertThat(smartSqlCount).isLessThanOrEqualTo(8); // +1 constant IN query for recipe_engagement_stats (V12)
 
-        // Including optional ingredients changes r1 denominator from 2 to 3 (ratio 0.6667 > 0.5000)
+        // OPD-04: optional ingredients remain excluded from denominator even if includeOptionalIngredients=true
         Page<SmartIngredientSearchResult> withOptional = recipeService.smartSearchPublishedRecipes(
                 new SmartIngredientSearchRequest(List.of(egg.id(), tomato.id()), List.of(), true),
                 PageRequest.of(0, 10)
         );
         assertThat(withOptional.getContent().get(0).recipe().recipeCode()).isEqualTo("RCP_SMART_1");
-        assertThat(withOptional.getContent().get(0).totalRequiredIngredients()).isEqualTo(3);
-        assertThat(withOptional.getContent().get(0).missingIngredients()).containsExactly("Hành lá");
-        assertThat(withOptional.getContent().get(0).matchRatio()).isEqualByComparingTo("0.6667");
+        assertThat(withOptional.getContent().get(0).totalRequiredIngredients()).isEqualTo(2);
+        assertThat(withOptional.getContent().get(0).missingIngredients()).isEmpty();
+        assertThat(withOptional.getContent().get(0).matchRatio()).isEqualByComparingTo("1.0000");
+
+        // Exact canonical name of inactive linked ingredient must NOT bypass status via SQL free-text fallback
+        Page<SmartIngredientSearchResult> inactiveByName = recipeService.smartSearchPublishedRecipes(
+                new SmartIngredientSearchRequest(List.of(), List.of("Gia vị bí mật"), false),
+                PageRequest.of(0, 10)
+        );
+        assertThat(inactiveByName.getContent()).isEmpty();
     }
 
     @Test

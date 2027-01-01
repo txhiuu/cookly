@@ -403,7 +403,7 @@ describe("WP04-D2B AdminIngredientsView Integration", () => {
     await waitFor(() => {
       expect(
         within(dialog).getAllByText(
-          "Tên chuẩn hóa không dấu đã trùng với một nguyên liệu đang tồn tại.",
+          "Tên chuẩn hóa không dấu đã trùng với một nguyên liệu hoặc tên đồng nghĩa đang tồn tại.",
         ).length,
       ).toBeGreaterThanOrEqual(2);
     });
@@ -683,5 +683,107 @@ describe("WP04-D2B AdminIngredientsView Integration", () => {
       screen.getAllByRole("button", { name: "Ẩn nguyên liệu Thịt bò thăn" })[0],
     );
     await screen.findByText("HTTP 403 — FORBIDDEN");
+  });
+
+  it("supports Admin AliasTagInput CRUD, prevents canonical/duplicate collisions, and maps 409 INGREDIENT_ALIAS_CONFLICT", async () => {
+    const savedBodies: Array<Record<string, unknown>> = [];
+    let simulateConflict = true;
+
+    const ingPineapple = {
+      id: "ing-dua-1",
+      code: "DUA_THOM",
+      name: "Dứa",
+      normalizedName: "dua",
+      ingredientGroup: "VEGETABLE_FRUIT",
+      defaultUnit: "quả",
+      allowedUnits: ["quả", "gram"],
+      aliases: ["Khóm"],
+      imageUrl: null,
+      imagePublicId: null,
+      active: true,
+      createdAt: "2026-12-20T08:00:00Z",
+      updatedAt: "2026-12-26T09:15:00Z",
+    };
+
+    restoreAdapter = installAuthenticatedAdminMocks((config) => {
+      const url = config.url ?? "";
+      const method = (config.method ?? "GET").toUpperCase();
+
+      if (method === "GET" && url.startsWith("/admin/ingredients?")) {
+        return buildAxiosResponse(config, 200, {
+          success: true,
+          data: [ingPineapple],
+          meta: { page: 0, size: 10, totalElements: 1, totalPages: 1, hasNext: false },
+        });
+      }
+      if (method === "GET" && url === `/admin/ingredients/${ingPineapple.id}`) {
+        return buildAxiosResponse(config, 200, {
+          success: true,
+          data: ingPineapple,
+        });
+      }
+      if (method === "PUT" && url === `/admin/ingredients/${ingPineapple.id}`) {
+        const body = parseRequestBody<Record<string, unknown>>(config.data);
+        savedBodies.push(body);
+        if (simulateConflict) {
+          simulateConflict = false;
+          throw buildAxiosHttpError(config, 409, {
+            errorCode: "INGREDIENT_ALIAS_CONFLICT",
+            message: "Alias 'Thơm' is already used",
+          });
+        }
+        return buildAxiosResponse(config, 200, {
+          success: true,
+          data: {
+            ...ingPineapple,
+            aliases: Array.isArray(body.aliases) ? (body.aliases as string[]) : [],
+          },
+        });
+      }
+      return buildAxiosResponse(config, 404, { success: false });
+    });
+
+    renderIngredientsPage();
+    await screen.findAllByText("Dứa");
+    expect(screen.getAllByText("Khóm").length).toBeGreaterThan(0);
+
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Sửa nguyên liệu Dứa" })[0],
+    );
+    const dialog = await screen.findByRole("dialog");
+    const aliasList = within(dialog).getByRole("list", {
+      name: /Danh sách tên gọi khác của nguyên liệu/i,
+    });
+    await within(aliasList).findByText("Khóm");
+
+    const aliasInput = within(dialog).getByPlaceholderText(/Thơm, Khóm/i);
+    // Rejects own canonical name locally
+    fireEvent.change(aliasInput, { target: { value: "dua" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Thêm đồng nghĩa" }));
+    await within(dialog).findByText(/trùng với tên chính/i);
+
+    // Adds valid alias "Thơm"
+    fireEvent.change(aliasInput, { target: { value: "Thơm" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Thêm đồng nghĩa" }));
+    await within(aliasList).findByText("Thơm");
+
+    // 409 conflict keeps drawer open & surfaces inline alias error
+    fireEvent.click(within(dialog).getByRole("button", { name: "Lưu thay đổi" }));
+    await waitFor(() => {
+      expect(
+        within(dialog).getAllByText(/đã thuộc về nguyên liệu khác đang tồn tại/i)
+          .length,
+      ).toBeGreaterThanOrEqual(2);
+    });
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    // Retry with valid non-conflicting alias succeeds
+    fireEvent.click(within(dialog).getByRole("button", { name: "Xóa tên đồng nghĩa Thơm" }));
+    fireEvent.change(aliasInput, { target: { value: "Thơm ngọt" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Thêm đồng nghĩa" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Lưu thay đổi" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(savedBodies[1]?.aliases).toEqual(["Khóm", "Thơm ngọt"]);
   });
 });

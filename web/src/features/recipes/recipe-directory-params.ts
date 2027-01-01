@@ -19,13 +19,20 @@ export type RawSearchParamsInput = Record<
   string | string[] | undefined
 >;
 
+export type ExploreTabMode = "catalog" | "ingredients";
+
 export interface RecipeDirectoryQueryState {
+  tab: ExploreTabMode;
   q: string;
   qValidationError: string | null;
   category: string;
   difficulty: RecipeDifficulty | null;
   maxCookTime: number | null;
   maxCalories: number | null;
+  minProteinG: number | null;
+  maxCarbsG: number | null;
+  maxFatG: number | null;
+  hasNutrition: boolean | null;
   tag: string;
   sort: PublicRecipeSort;
   page: number;
@@ -149,6 +156,89 @@ function parseStrictNonNegativeInt(raw: string | undefined): number | null {
   return parsed;
 }
 
+function parseStrictNonNegativeDecimal(raw: string | undefined): number | null {
+  if (!raw) {
+    return null;
+  }
+  const normalized = raw.trim().replace(",", ".");
+  if (!/^\d+(\.\d{1,2})?$/.test(normalized)) {
+    return null;
+  }
+  const parsed = Number(normalized);
+  if (!Number.isFinite(parsed) || parsed < 0 || parsed > 999_999.99) {
+    return null;
+  }
+  return parsed;
+}
+
+function parseNullableBoolean(raw: string | undefined): boolean | null {
+  if (!raw) {
+    return null;
+  }
+  const lower = raw.trim().toLowerCase();
+  if (lower === "true") {
+    return true;
+  }
+  if (lower === "false") {
+    return false;
+  }
+  return null;
+}
+
+export function normalizeExploreTabParam(
+  raw: string | undefined,
+): ExploreTabMode {
+  return raw?.trim().toLowerCase() === "ingredients" ? "ingredients" : "catalog";
+}
+
+export interface NutritionNumericFieldValidationResult {
+  ok: boolean;
+  value: number | null;
+  errorMessage: string | null;
+}
+
+/**
+ * Validates numeric nutrition filter inputs client-side prior to navigation/API execution.
+ * Explicit zero (`0` / `0.00`) is valid; negative numbers and malformed strings are rejected.
+ */
+export function validateNutritionFilterInput(
+  raw: string,
+  options: { integerOnly: boolean; label: string; max?: number },
+): NutritionNumericFieldValidationResult {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { ok: true, value: null, errorMessage: null };
+  }
+  const max = options.max ?? (options.integerOnly ? 100_000 : 999_999.99);
+  const normalized = trimmed.replace(",", ".");
+  if (/^-/.test(normalized)) {
+    return {
+      ok: false,
+      value: null,
+      errorMessage: `${options.label} không được là số âm (cho phép từ 0).`,
+    };
+  }
+  const regex = options.integerOnly ? /^\d+$/ : /^\d+(\.\d{1,2})?$/;
+  if (!regex.test(normalized)) {
+    return {
+      ok: false,
+      value: null,
+      errorMessage: options.integerOnly
+        ? `${options.label} chỉ chấp nhận số nguyên không âm.`
+        : `${options.label} chỉ chấp nhận số không âm (tối đa 2 chữ số thập phân).`,
+    };
+  }
+  const parsed = options.integerOnly ? Number.parseInt(normalized, 10) : Number(normalized);
+  if (!Number.isFinite(parsed) || parsed < 0 || parsed > max) {
+    return {
+      ok: false,
+      value: null,
+      errorMessage: `${options.label} phải nằm trong khoảng 0 đến ${max}.`,
+    };
+  }
+  return { ok: true, value: parsed, errorMessage: null };
+}
+
 export function normalizeDifficultyParam(
   raw: string | undefined,
 ): RecipeDifficulty | null {
@@ -188,6 +278,7 @@ export function normalizeSortParam(
 export function parseRecipeDirectoryQuery(
   rawParams: RawSearchParamsInput,
 ): RecipeDirectoryQueryState {
+  const tab = normalizeExploreTabParam(pickFirstParam(rawParams.tab));
   const rawQ = pickFirstParam(rawParams.q);
   const normalizedQ = normalizeSearchKeyword(rawQ);
   const qValidationError =
@@ -211,6 +302,18 @@ export function parseRecipeDirectoryQuery(
   const maxCalories = parseStrictNonNegativeInt(
     pickFirstParam(rawParams.maxCalories),
   );
+  const minProteinG = parseStrictNonNegativeDecimal(
+    pickFirstParam(rawParams.minProteinG),
+  );
+  const maxCarbsG = parseStrictNonNegativeDecimal(
+    pickFirstParam(rawParams.maxCarbsG),
+  );
+  const maxFatG = parseStrictNonNegativeDecimal(
+    pickFirstParam(rawParams.maxFatG),
+  );
+  const hasNutrition = parseNullableBoolean(
+    pickFirstParam(rawParams.hasNutrition),
+  );
 
   const rawTag = normalizeSearchKeyword(pickFirstParam(rawParams.tag));
   const tag = rawTag.length <= MAX_RECIPE_FILTER_LENGTH ? rawTag : "";
@@ -229,12 +332,17 @@ export function parseRecipeDirectoryQuery(
       : RECIPE_DIRECTORY_DEFAULT_SIZE;
 
   return {
+    tab,
     q: normalizedQ,
     qValidationError,
     category,
     difficulty,
     maxCookTime,
     maxCalories,
+    minProteinG,
+    maxCarbsG,
+    maxFatG,
+    hasNutrition,
     tag,
     sort,
     page,
@@ -272,6 +380,18 @@ export function toPublicRecipesApiParams(
   if (state.maxCalories !== null) {
     params.maxCalories = state.maxCalories;
   }
+  if (state.minProteinG !== null) {
+    params.minProteinG = state.minProteinG;
+  }
+  if (state.maxCarbsG !== null) {
+    params.maxCarbsG = state.maxCarbsG;
+  }
+  if (state.maxFatG !== null) {
+    params.maxFatG = state.maxFatG;
+  }
+  if (state.hasNutrition !== null) {
+    params.hasNutrition = state.hasNutrition;
+  }
   if (state.tag) {
     params.tag = state.tag;
   }
@@ -281,12 +401,17 @@ export function toPublicRecipesApiParams(
 
 export function createDefaultDirectoryState(): RecipeDirectoryQueryState {
   return {
+    tab: "catalog",
     q: "",
     qValidationError: null,
     category: "",
     difficulty: null,
     maxCookTime: null,
     maxCalories: null,
+    minProteinG: null,
+    maxCarbsG: null,
+    maxFatG: null,
+    hasNutrition: null,
     tag: "",
     sort: DEFAULT_RECIPE_SORT,
     page: 0,
@@ -299,6 +424,12 @@ function buildDirectorySearchParams(
   includeKeyword: boolean,
 ): string {
   const search = new URLSearchParams();
+
+  if (!includeKeyword && state.tab === "ingredients") {
+    search.set("tab", "ingredients");
+    const encodedTabOnly = search.toString();
+    return encodedTabOnly ? `?${encodedTabOnly}` : "";
+  }
 
   if (includeKeyword) {
     const q = normalizeSearchKeyword(state.q);
@@ -325,6 +456,30 @@ function buildDirectorySearchParams(
     state.maxCalories >= 0
   ) {
     search.set("maxCalories", String(state.maxCalories));
+  }
+  if (
+    typeof state.minProteinG === "number" &&
+    Number.isFinite(state.minProteinG) &&
+    state.minProteinG >= 0
+  ) {
+    search.set("minProteinG", String(state.minProteinG));
+  }
+  if (
+    typeof state.maxCarbsG === "number" &&
+    Number.isFinite(state.maxCarbsG) &&
+    state.maxCarbsG >= 0
+  ) {
+    search.set("maxCarbsG", String(state.maxCarbsG));
+  }
+  if (
+    typeof state.maxFatG === "number" &&
+    Number.isFinite(state.maxFatG) &&
+    state.maxFatG >= 0
+  ) {
+    search.set("maxFatG", String(state.maxFatG));
+  }
+  if (typeof state.hasNutrition === "boolean") {
+    search.set("hasNutrition", String(state.hasNutrition));
   }
   if (state.tag && state.tag.trim()) {
     search.set("tag", state.tag.trim());
@@ -374,6 +529,10 @@ export function hasActiveExploreFilters(
       state.difficulty ||
       state.maxCookTime !== null ||
       state.maxCalories !== null ||
+      state.minProteinG !== null ||
+      state.maxCarbsG !== null ||
+      state.maxFatG !== null ||
+      state.hasNutrition !== null ||
       state.tag ||
       state.sort !== DEFAULT_RECIPE_SORT,
   );

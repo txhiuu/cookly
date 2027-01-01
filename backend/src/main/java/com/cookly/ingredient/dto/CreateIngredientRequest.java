@@ -46,6 +46,25 @@ public record CreateIngredientRequest(
         @Size(max = 255, message = "Image public ID must not exceed 255 characters")
         String imagePublicId,
 
-        Boolean active
+        Boolean active,
+
+        @Size(max = 30, message = "Aliases list must not exceed 30 entries")
+        List<
+                @NotBlank(message = "Alias entry must not be blank")
+                @Size(min = 2, max = 120, message = "Alias must be between 2 and 120 characters")
+                String
+        > aliases
 ) {
+    public CreateIngredientRequest(
+            String code,
+            String name,
+            String ingredientGroup,
+            String defaultUnit,
+            List<String> allowedUnits,
+            String imageUrl,
+            String imagePublicId,
+            Boolean active
+    ) {
+        this(code, name, ingredientGroup, defaultUnit, allowedUnits, imageUrl, imagePublicId, active, null);
+    }
 }

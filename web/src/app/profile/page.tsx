@@ -4,7 +4,7 @@ import { ProfileView } from "@/components/auth/ProfileView";
 export const metadata: Metadata = {
   title: "Hồ sơ cá nhân",
   description:
-    "Xem thông tin tài khoản Cookly ở chế độ chỉ đọc và quản lý phiên đăng nhập trên các thiết bị.",
+    "Quản lý thông tin hồ sơ cá nhân, công thức đã lưu và phiên đăng nhập Cookly.",
 };
 
 export default function ProfilePage() {

@@ -7,5 +7,6 @@ package com.cookly.media.entity;
 public enum MediaAssetScope {
     RECIPE_IMAGE,
     CATEGORY_IMAGE,
-    INGREDIENT_IMAGE
+    INGREDIENT_IMAGE,
+    COMMUNITY_POST_IMAGE
 }

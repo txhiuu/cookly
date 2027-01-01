@@ -9,6 +9,7 @@ export interface IngredientSummaryResponse {
   defaultUnit: string | null;
   allowedUnits: string[];
   imageUrl: string | null;
+  aliases?: string[];
 }
 
 export interface SearchIngredientsParams {
@@ -75,7 +76,12 @@ export async function searchPublicIngredients(
     },
   );
 
-  const items = Array.isArray(response.data?.data) ? response.data.data : [];
+  const rawItems = Array.isArray(response.data?.data) ? response.data.data : [];
+  const items: IngredientSummaryResponse[] = rawItems.map((item) => ({
+    ...item,
+    allowedUnits: Array.isArray(item.allowedUnits) ? item.allowedUnits : [],
+    aliases: Array.isArray(item.aliases) ? item.aliases : [],
+  }));
   return {
     items,
     meta: response.data?.meta ?? null,

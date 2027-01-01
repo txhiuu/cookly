@@ -1,11 +1,13 @@
 "use client";
 
-import { SlidersHorizontal, X } from "lucide-react";
+import { Refrigerator, SlidersHorizontal, X } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { FeedbackBanner } from "@/components/ui/feedback-banner";
+import { Input } from "@/components/ui/input";
 import { SearchInput } from "@/components/ui/search-input";
 import { Select, type SelectOption } from "@/components/ui/select";
 import type { CategorySummaryResponse } from "@/features/categories/types";
@@ -20,9 +22,16 @@ import {
   normalizeDifficultyParam,
   normalizeSortParam,
   RECIPE_SORT_OPTIONS,
+  validateNutritionFilterInput,
   validateSearchKeyword,
   type RecipeDirectoryQueryState,
 } from "@/features/recipes/recipe-directory-params";
+
+const HAS_NUTRITION_OPTIONS: SelectOption[] = [
+  { value: "", label: "Tất cả công thức" },
+  { value: "true", label: "Có dữ liệu dinh dưỡng" },
+  { value: "false", label: "Chưa có dữ liệu dinh dưỡng" },
+];
 
 export interface RecipeDirectoryControlsProps {
   mode: "explore" | "search";
@@ -45,11 +54,50 @@ export function RecipeDirectoryControls({
     "info",
   );
 
+  const nutritionSyncKey = `${state.maxCalories ?? ""}|${state.minProteinG ?? ""}|${state.maxCarbsG ?? ""}|${state.maxFatG ?? ""}`;
+  const [prevNutritionSyncKey, setPrevNutritionSyncKey] =
+    useState(nutritionSyncKey);
+  const [maxCaloriesInput, setMaxCaloriesInput] = useState(
+    state.maxCalories !== null ? String(state.maxCalories) : "",
+  );
+  const [minProteinInput, setMinProteinInput] = useState(
+    state.minProteinG !== null ? String(state.minProteinG) : "",
+  );
+  const [maxCarbsInput, setMaxCarbsInput] = useState(
+    state.maxCarbsG !== null ? String(state.maxCarbsG) : "",
+  );
+  const [maxFatInput, setMaxFatInput] = useState(
+    state.maxFatG !== null ? String(state.maxFatG) : "",
+  );
+  const [nutritionError, setNutritionError] = useState<string | null>(null);
+  const [invalidNutritionFields, setInvalidNutritionFields] = useState<{
+    maxCalories?: boolean;
+    minProteinG?: boolean;
+    maxCarbsG?: boolean;
+    maxFatG?: boolean;
+  }>({});
+
   // Sync controlled input cleanly when URL navigation (including Browser Back/Forward) changes `state.q`.
   if (prevPropQ !== state.q) {
     setPrevPropQ(state.q);
     setKeywordInput(state.q);
     setFormNotice(null);
+  }
+
+  if (prevNutritionSyncKey !== nutritionSyncKey) {
+    setPrevNutritionSyncKey(nutritionSyncKey);
+    setMaxCaloriesInput(
+      state.maxCalories !== null ? String(state.maxCalories) : "",
+    );
+    setMinProteinInput(
+      state.minProteinG !== null ? String(state.minProteinG) : "",
+    );
+    setMaxCarbsInput(
+      state.maxCarbsG !== null ? String(state.maxCarbsG) : "",
+    );
+    setMaxFatInput(state.maxFatG !== null ? String(state.maxFatG) : "");
+    setNutritionError(null);
+    setInvalidNutritionFields({});
   }
 
   const navigateWithUpdates = (
@@ -145,8 +193,63 @@ export function RecipeDirectoryControls({
     state.category;
   const activeFiltersExist = hasActiveExploreFilters(state);
 
+  const handleNutritionSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const calCheck = validateNutritionFilterInput(maxCaloriesInput, {
+      integerOnly: true,
+      label: "Calo tối đa",
+      max: 100_000,
+    });
+    const proteinCheck = validateNutritionFilterInput(minProteinInput, {
+      integerOnly: false,
+      label: "Đạm tối thiểu",
+    });
+    const carbsCheck = validateNutritionFilterInput(maxCarbsInput, {
+      integerOnly: false,
+      label: "Tinh bột tối đa",
+    });
+    const fatCheck = validateNutritionFilterInput(maxFatInput, {
+      integerOnly: false,
+      label: "Chất béo tối đa",
+    });
+
+    const firstError =
+      calCheck.errorMessage ??
+      proteinCheck.errorMessage ??
+      carbsCheck.errorMessage ??
+      fatCheck.errorMessage ??
+      null;
+
+    if (firstError) {
+      setNutritionError(firstError);
+      setInvalidNutritionFields({
+        maxCalories: !calCheck.ok,
+        minProteinG: !proteinCheck.ok,
+        maxCarbsG: !carbsCheck.ok,
+        maxFatG: !fatCheck.ok,
+      });
+      return;
+    }
+
+    setNutritionError(null);
+    setInvalidNutritionFields({});
+    navigateWithUpdates({
+      maxCalories: calCheck.value,
+      minProteinG: proteinCheck.value,
+      maxCarbsG: carbsCheck.value,
+      maxFatG: fatCheck.value,
+      page: 0,
+    });
+  };
+
   const handleClearFilters = () => {
     setFormNotice(null);
+    setMaxCaloriesInput("");
+    setMinProteinInput("");
+    setMaxCarbsInput("");
+    setMaxFatInput("");
+    setNutritionError(null);
+    setInvalidNutritionFields({});
     if (mode === "search") {
       router.push(
         buildSearchHref({
@@ -208,6 +311,21 @@ export function RecipeDirectoryControls({
 
         {formNotice && (
           <FeedbackBanner tone={formNoticeTone} message={formNotice} />
+        )}
+
+        {mode === "search" && (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-text-muted">
+            <span>
+              Muốn gợi ý món từ nguyên liệu sẵn có?
+            </span>
+            <Link
+              href="/explore?tab=ingredients"
+              className={buttonVariants({ variant: "ghost", size: "sm" })}
+            >
+              <Refrigerator className="h-3.5 w-3.5 text-sage-ink" aria-hidden="true" />
+              Nguyên liệu trong tủ lạnh
+            </Link>
+          </div>
         )}
       </form>
 
@@ -308,6 +426,175 @@ export function RecipeDirectoryControls({
         </div>
       </div>
 
+      <form
+        aria-label="Bộ lọc dinh dưỡng"
+        onSubmit={handleNutritionSubmit}
+        noValidate
+        className="space-y-3 border-t border-border pt-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-semibold tracking-wider text-text-muted uppercase">
+            Bộ lọc dinh dưỡng
+          </p>
+          <span className="text-xs text-text-muted">
+            Giá trị từ 0 trở lên; để trống nếu không giới hạn.
+          </span>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="space-y-1">
+            <label
+              htmlFor="filter-max-calories"
+              className="block text-xs font-semibold text-text-primary"
+            >
+              Calo tối đa (kcal)
+            </label>
+            <Input
+              id="filter-max-calories"
+              type="text"
+              inputMode="numeric"
+              value={maxCaloriesInput}
+              invalid={Boolean(invalidNutritionFields.maxCalories)}
+              placeholder="VD: 500"
+              aria-describedby={nutritionError ? "filter-nutrition-error" : undefined}
+              onChange={(event) => {
+                setMaxCaloriesInput(event.target.value);
+                if (nutritionError) {
+                  setNutritionError(null);
+                  setInvalidNutritionFields({});
+                }
+              }}
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label
+              htmlFor="filter-min-protein"
+              className="block text-xs font-semibold text-text-primary"
+            >
+              Đạm tối thiểu (g)
+            </label>
+            <Input
+              id="filter-min-protein"
+              type="text"
+              inputMode="decimal"
+              value={minProteinInput}
+              invalid={Boolean(invalidNutritionFields.minProteinG)}
+              placeholder="VD: 20"
+              aria-describedby={nutritionError ? "filter-nutrition-error" : undefined}
+              onChange={(event) => {
+                setMinProteinInput(event.target.value);
+                if (nutritionError) {
+                  setNutritionError(null);
+                  setInvalidNutritionFields({});
+                }
+              }}
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label
+              htmlFor="filter-max-carbs"
+              className="block text-xs font-semibold text-text-primary"
+            >
+              Tinh bột tối đa (g)
+            </label>
+            <Input
+              id="filter-max-carbs"
+              type="text"
+              inputMode="decimal"
+              value={maxCarbsInput}
+              invalid={Boolean(invalidNutritionFields.maxCarbsG)}
+              placeholder="VD: 45"
+              aria-describedby={nutritionError ? "filter-nutrition-error" : undefined}
+              onChange={(event) => {
+                setMaxCarbsInput(event.target.value);
+                if (nutritionError) {
+                  setNutritionError(null);
+                  setInvalidNutritionFields({});
+                }
+              }}
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label
+              htmlFor="filter-max-fat"
+              className="block text-xs font-semibold text-text-primary"
+            >
+              Chất béo tối đa (g)
+            </label>
+            <Input
+              id="filter-max-fat"
+              type="text"
+              inputMode="decimal"
+              value={maxFatInput}
+              invalid={Boolean(invalidNutritionFields.maxFatG)}
+              placeholder="VD: 15"
+              aria-describedby={nutritionError ? "filter-nutrition-error" : undefined}
+              onChange={(event) => {
+                setMaxFatInput(event.target.value);
+                if (nutritionError) {
+                  setNutritionError(null);
+                  setInvalidNutritionFields({});
+                }
+              }}
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label
+              htmlFor="filter-has-nutrition"
+              className="block text-xs font-semibold text-text-primary"
+            >
+              Dữ liệu dinh dưỡng
+            </label>
+            <Select
+              id="filter-has-nutrition"
+              value={
+                state.hasNutrition === true
+                  ? "true"
+                  : state.hasNutrition === false
+                    ? "false"
+                    : ""
+              }
+              options={HAS_NUTRITION_OPTIONS}
+              onChange={(event) => {
+                const raw = event.target.value;
+                navigateWithUpdates({
+                  hasNutrition:
+                    raw === "true" ? true : raw === "false" ? false : null,
+                  page: 0,
+                });
+              }}
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-h-5">
+            {nutritionError && (
+              <p
+                id="filter-nutrition-error"
+                role="alert"
+                className="text-xs font-medium text-danger-ink"
+              >
+                {nutritionError}
+              </p>
+            )}
+          </div>
+
+          <Button
+            type="submit"
+            variant="outline"
+            size="sm"
+            className="min-h-11 shrink-0"
+          >
+            Áp dụng dinh dưỡng
+          </Button>
+        </div>
+      </form>
+
       {activeFiltersExist && (
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3.5">
           <div className="flex flex-wrap items-center gap-2">
@@ -328,7 +615,31 @@ export function RecipeDirectoryControls({
               </Badge>
             )}
             {state.maxCalories !== null && (
-              <Badge variant="neutral">≤ {state.maxCalories} kcal</Badge>
+              <Badge variant="neutral" tabularNums>
+                Calo ≤ {state.maxCalories} kcal
+              </Badge>
+            )}
+            {state.minProteinG !== null && (
+              <Badge variant="neutral" tabularNums>
+                Đạm ≥ {state.minProteinG} g
+              </Badge>
+            )}
+            {state.maxCarbsG !== null && (
+              <Badge variant="neutral" tabularNums>
+                Tinh bột ≤ {state.maxCarbsG} g
+              </Badge>
+            )}
+            {state.maxFatG !== null && (
+              <Badge variant="neutral" tabularNums>
+                Chất béo ≤ {state.maxFatG} g
+              </Badge>
+            )}
+            {state.hasNutrition !== null && (
+              <Badge variant="sage">
+                {state.hasNutrition
+                  ? "Có dữ liệu dinh dưỡng"
+                  : "Chưa có dữ liệu dinh dưỡng"}
+              </Badge>
             )}
             {state.tag && <Badge variant="neutral">Thẻ: #{state.tag}</Badge>}
             {state.sort !== DEFAULT_RECIPE_SORT && (

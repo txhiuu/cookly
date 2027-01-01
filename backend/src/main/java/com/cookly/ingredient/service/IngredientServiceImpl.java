@@ -14,21 +14,27 @@ import com.cookly.ingredient.dto.IngredientSummaryResponse;
 import com.cookly.ingredient.dto.UpdateIngredientRequest;
 import com.cookly.ingredient.entity.Ingredient;
 import com.cookly.ingredient.entity.IngredientGroup;
+import com.cookly.ingredient.entity.IngredientTerm;
+import com.cookly.ingredient.entity.IngredientTermType;
 import com.cookly.ingredient.mapper.IngredientMapper;
 import com.cookly.ingredient.repository.IngredientRepository;
 import com.cookly.ingredient.repository.IngredientSpecifications;
+import com.cookly.ingredient.repository.IngredientTermRepository;
 import com.cookly.media.entity.MediaAssetScope;
 import com.cookly.media.service.MediaAssetBindingService;
 import com.cookly.media.service.ResolvedCatalogImage;
+import jakarta.persistence.criteria.Subquery;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -52,6 +58,9 @@ public class IngredientServiceImpl implements IngredientService {
     private static final int MAX_SEARCH_KEYWORD_LENGTH = 100;
     private static final int MIN_FUZZY_TRIGRAM_LENGTH = 3;
     private static final int MAX_ALLOWED_UNITS = 30;
+    private static final int MAX_ALIASES = 30;
+    private static final int MIN_ALIAS_LENGTH = 2;
+    private static final int MAX_ALIAS_LENGTH = 120;
     private static final Pattern CODE_PATTERN = Pattern.compile("^[A-Z0-9][A-Z0-9_-]*$");
     private static final Pattern GROUP_PATTERN = Pattern.compile("^[A-Z0-9][A-Z0-9_]*$");
     private static final Sort DEFAULT_SORT = Sort.by(Sort.Order.asc("name"));
@@ -60,6 +69,7 @@ public class IngredientServiceImpl implements IngredientService {
     );
 
     private final IngredientRepository ingredientRepository;
+    private final IngredientTermRepository ingredientTermRepository;
     private final IngredientMapper ingredientMapper;
     private final Clock clock;
     private final List<IngredientDeletionGuard> deletionGuards;
@@ -70,7 +80,7 @@ public class IngredientServiceImpl implements IngredientService {
             IngredientMapper ingredientMapper,
             Clock clock
     ) {
-        this(ingredientRepository, ingredientMapper, clock, List.of(), null);
+        this(ingredientRepository, null, ingredientMapper, clock, List.of(), null);
     }
 
     public IngredientServiceImpl(
@@ -79,10 +89,9 @@ public class IngredientServiceImpl implements IngredientService {
             Clock clock,
             List<IngredientDeletionGuard> deletionGuards
     ) {
-        this(ingredientRepository, ingredientMapper, clock, deletionGuards, null);
+        this(ingredientRepository, null, ingredientMapper, clock, deletionGuards, null);
     }
 
-    @Autowired
     public IngredientServiceImpl(
             IngredientRepository ingredientRepository,
             IngredientMapper ingredientMapper,
@@ -90,7 +99,20 @@ public class IngredientServiceImpl implements IngredientService {
             List<IngredientDeletionGuard> deletionGuards,
             MediaAssetBindingService mediaAssetBindingService
     ) {
+        this(ingredientRepository, null, ingredientMapper, clock, deletionGuards, mediaAssetBindingService);
+    }
+
+    @Autowired
+    public IngredientServiceImpl(
+            IngredientRepository ingredientRepository,
+            IngredientTermRepository ingredientTermRepository,
+            IngredientMapper ingredientMapper,
+            Clock clock,
+            List<IngredientDeletionGuard> deletionGuards,
+            MediaAssetBindingService mediaAssetBindingService
+    ) {
         this.ingredientRepository = Objects.requireNonNull(ingredientRepository, "ingredientRepository must not be null");
+        this.ingredientTermRepository = ingredientTermRepository;
         this.ingredientMapper = Objects.requireNonNull(ingredientMapper, "ingredientMapper must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
         this.deletionGuards = deletionGuards == null ? List.of() : List.copyOf(deletionGuards);
@@ -117,8 +139,9 @@ public class IngredientServiceImpl implements IngredientService {
         String rawImageUrl = NormalizationUtils.normalizeHttpUrl(request.imageUrl(), "imageUrl");
         String rawImagePublicId = NormalizationUtils.trimToNull(request.imagePublicId(), 255, "imagePublicId");
         boolean active = request.active() == null || request.active();
+        Map<String, String> desiredAliases = normalizeAliases(request.aliases(), normalizedName);
 
-        assertUniqueForCreate(normalizedCode, normalizedName);
+        assertUniqueForCreate(normalizedCode, normalizedName, desiredAliases.keySet());
 
         ResolvedCatalogImage resolvedImage = mediaAssetBindingService != null
                 ? mediaAssetBindingService.resolveCatalogImageForCreate(
@@ -142,7 +165,8 @@ public class IngredientServiceImpl implements IngredientService {
                 active
         );
         Ingredient saved = persistIngredient(ingredient);
-        return ingredientMapper.toResponse(saved);
+        List<String> persistedAliases = syncIngredientTermsOnCreate(saved, displayName, normalizedName, desiredAliases);
+        return ingredientMapper.toResponse(saved, persistedAliases);
     }
 
     @Override
@@ -170,8 +194,9 @@ public class IngredientServiceImpl implements IngredientService {
         String rawImageUrl = NormalizationUtils.normalizeHttpUrl(request.imageUrl(), "imageUrl");
         String rawImagePublicId = NormalizationUtils.trimToNull(request.imagePublicId(), 255, "imagePublicId");
         boolean active = request.active() != null ? request.active() : ingredient.isActive();
+        Map<String, String> desiredAliases = normalizeAliases(request.aliases(), normalizedName);
 
-        assertUniqueForUpdate(ingredient.getId(), normalizedCode, normalizedName);
+        assertUniqueForUpdate(ingredient.getId(), normalizedCode, normalizedName, desiredAliases.keySet());
 
         String previousPublicId = NormalizationUtils.trimToNull(ingredient.getImagePublicId());
         ResolvedCatalogImage resolvedImage = mediaAssetBindingService != null
@@ -197,12 +222,13 @@ public class IngredientServiceImpl implements IngredientService {
         ingredient.setActive(active);
 
         Ingredient saved = persistIngredient(ingredient);
+        List<String> persistedAliases = syncIngredientTermsOnUpdate(saved, displayName, normalizedName, desiredAliases);
         if (mediaAssetBindingService != null
                 && previousPublicId != null
                 && !Objects.equals(previousPublicId, saved.getImagePublicId())) {
             mediaAssetBindingService.releaseRemovedAssets(List.of(previousPublicId));
         }
-        return ingredientMapper.toResponse(saved);
+        return ingredientMapper.toResponse(saved, persistedAliases);
     }
 
     @Override
@@ -211,7 +237,7 @@ public class IngredientServiceImpl implements IngredientService {
         Ingredient ingredient = findNonDeletedOrThrow(ingredientId);
         ingredient.setActive(active);
         Ingredient saved = persistIngredient(ingredient);
-        return ingredientMapper.toResponse(saved);
+        return ingredientMapper.toResponse(saved, loadAliasesForIngredient(saved.getId()));
     }
 
     @Override
@@ -225,14 +251,19 @@ public class IngredientServiceImpl implements IngredientService {
         for (IngredientDeletionGuard guard : deletionGuards) {
             guard.assertCanSoftDelete(ingredient.getId());
         }
-        ingredient.softDelete(clock.instant());
+        var deletedAt = clock.instant();
+        ingredient.softDelete(deletedAt);
         ingredientRepository.saveAndFlush(ingredient);
+        if (ingredientTermRepository != null) {
+            ingredientTermRepository.softDeleteAllActiveByIngredientId(ingredient.getId(), deletedAt);
+        }
     }
 
     @Override
     @Transactional(readOnly = true)
     public IngredientResponse getById(UUID ingredientId) {
-        return ingredientMapper.toResponse(findNonDeletedOrThrow(ingredientId));
+        Ingredient ingredient = findNonDeletedOrThrow(ingredientId);
+        return ingredientMapper.toResponse(ingredient, loadAliasesForIngredient(ingredient.getId()));
     }
 
     @Override
@@ -242,8 +273,8 @@ public class IngredientServiceImpl implements IngredientService {
             String ingredientGroup,
             Pageable pageable
     ) {
-        return executeSearch(keyword, ingredientGroup, Boolean.TRUE, true, pageable)
-                .map(ingredientMapper::toSummaryResponse);
+        Page<Ingredient> page = executeSearch(keyword, ingredientGroup, Boolean.TRUE, true, pageable);
+        return mapSummaryPage(page);
     }
 
     @Override
@@ -261,11 +292,9 @@ public class IngredientServiceImpl implements IngredientService {
             Pageable sortedPageable = PaginationUtils.normalizePageable(
                     pageable, DEFAULT_SORT, ALLOWED_SORT_FIELDS, "ingredient");
             String normalizedGroup = normalizeOptionalGroupFilter(ingredientGroup);
-            return executeKeywordFilteredInactiveOnly(keyword, normalizedGroup, sortedPageable)
-                    .map(ingredientMapper::toResponse);
+            return mapResponsePage(executeKeywordFilteredInactiveOnly(keyword, normalizedGroup, sortedPageable));
         }
-        return executeSearch(keyword, ingredientGroup, active, activeOnly, pageable)
-                .map(ingredientMapper::toResponse);
+        return mapResponsePage(executeSearch(keyword, ingredientGroup, active, activeOnly, pageable));
     }
 
     @Override
@@ -447,10 +476,22 @@ public class IngredientServiceImpl implements IngredientService {
         String codePattern = "%" + searchInput.escapedCodeLike() + "%";
 
         return ingredientRepository.findAll(
-                IngredientSpecifications.buildFilter(normalizedGroup, Boolean.FALSE).and((root, query, cb) -> cb.or(
-                        cb.like(cb.lower(root.get("normalizedName")), namePattern, '\\'),
-                        cb.like(cb.lower(root.get("code")), codePattern, '\\')
-                )),
+                IngredientSpecifications.buildFilter(normalizedGroup, Boolean.FALSE).and((root, query, cb) -> {
+                    Subquery<UUID> aliasSubquery = query.subquery(UUID.class);
+                    var termRoot = aliasSubquery.from(IngredientTerm.class);
+                    aliasSubquery.select(termRoot.get("ingredient").get("id"));
+                    aliasSubquery.where(
+                            cb.equal(termRoot.get("ingredient").get("id"), root.get("id")),
+                            cb.isNull(termRoot.get("deletedAt")),
+                            cb.equal(termRoot.get("termType"), IngredientTermType.ALIAS),
+                            cb.like(cb.lower(termRoot.get("normalizedTerm")), namePattern, '\\')
+                    );
+                    return cb.or(
+                            cb.like(cb.lower(root.get("normalizedName")), namePattern, '\\'),
+                            cb.like(cb.lower(root.get("code")), codePattern, '\\'),
+                            cb.exists(aliasSubquery)
+                    );
+                }),
                 pageable
         );
     }
@@ -502,26 +543,57 @@ public class IngredientServiceImpl implements IngredientService {
                 .orElseThrow(() -> new ResourceNotFoundException("Ingredient not found"));
     }
 
-    private void assertUniqueForCreate(String code, String normalizedName) {
+    private void assertUniqueForCreate(
+            String code,
+            String normalizedName,
+            Collection<String> normalizedAliases
+    ) {
         if (ingredientRepository.existsByCodeIgnoreCaseAndDeletedAtIsNull(code)) {
             throw new DuplicateResourceException("INGREDIENT_CODE_ALREADY_EXISTS", "Ingredient code already exists");
         }
-        if (ingredientRepository.existsByNormalizedNameIgnoreCaseAndDeletedAtIsNull(normalizedName)) {
+        if (ingredientRepository.existsByNormalizedNameIgnoreCaseAndDeletedAtIsNull(normalizedName)
+                || (ingredientTermRepository != null
+                && ingredientTermRepository.existsActiveByNormalizedTerm(normalizedName))) {
             throw new DuplicateResourceException(
                     "INGREDIENT_NAME_ALREADY_EXISTS",
-                    "An active ingredient with the same normalized name already exists"
+                    "An active ingredient or alias with the same normalized name already exists"
+            );
+        }
+        if (ingredientTermRepository != null
+                && normalizedAliases != null
+                && !normalizedAliases.isEmpty()
+                && ingredientTermRepository.existsActiveByLowerNormalizedTermIn(normalizedAliases)) {
+            throw new DuplicateResourceException(
+                    "INGREDIENT_ALIAS_CONFLICT",
+                    "One or more aliases conflict with an existing active ingredient name or alias"
             );
         }
     }
 
-    private void assertUniqueForUpdate(UUID ingredientId, String code, String normalizedName) {
+    private void assertUniqueForUpdate(
+            UUID ingredientId,
+            String code,
+            String normalizedName,
+            Collection<String> normalizedAliases
+    ) {
         if (ingredientRepository.existsByCodeIgnoreCaseAndDeletedAtIsNullAndIdNot(code, ingredientId)) {
             throw new DuplicateResourceException("INGREDIENT_CODE_ALREADY_EXISTS", "Ingredient code already exists");
         }
-        if (ingredientRepository.existsByNormalizedNameIgnoreCaseAndDeletedAtIsNullAndIdNot(normalizedName, ingredientId)) {
+        if (ingredientRepository.existsByNormalizedNameIgnoreCaseAndDeletedAtIsNullAndIdNot(normalizedName, ingredientId)
+                || (ingredientTermRepository != null
+                && ingredientTermRepository.existsActiveByNormalizedTermAndIngredientIdNot(normalizedName, ingredientId))) {
             throw new DuplicateResourceException(
                     "INGREDIENT_NAME_ALREADY_EXISTS",
-                    "An active ingredient with the same normalized name already exists"
+                    "An active ingredient or alias with the same normalized name already exists"
+            );
+        }
+        if (ingredientTermRepository != null
+                && normalizedAliases != null
+                && !normalizedAliases.isEmpty()
+                && ingredientTermRepository.existsActiveByLowerNormalizedTermInAndIngredientIdNot(normalizedAliases, ingredientId)) {
+            throw new DuplicateResourceException(
+                    "INGREDIENT_ALIAS_CONFLICT",
+                    "One or more aliases conflict with an existing active ingredient name or alias"
             );
         }
     }
@@ -540,6 +612,224 @@ public class IngredientServiceImpl implements IngredientService {
                 default -> throw ex;
             }
         }
+    }
+
+    private List<String> syncIngredientTermsOnCreate(
+            Ingredient savedIngredient,
+            String displayName,
+            String normalizedName,
+            Map<String, String> desiredAliases
+    ) {
+        if (ingredientTermRepository == null) {
+            return List.copyOf(desiredAliases.values());
+        }
+        saveAndFlushTerm(
+                new IngredientTerm(savedIngredient, IngredientTermType.CANONICAL, displayName, normalizedName),
+                "INGREDIENT_NAME_ALREADY_EXISTS",
+                "An active ingredient or alias with the same normalized name already exists"
+        );
+        if (desiredAliases.isEmpty()) {
+            return List.of();
+        }
+        List<IngredientTerm> aliasEntities = new ArrayList<>(desiredAliases.size());
+        for (Map.Entry<String, String> entry : desiredAliases.entrySet()) {
+            aliasEntities.add(new IngredientTerm(
+                    savedIngredient,
+                    IngredientTermType.ALIAS,
+                    entry.getValue(),
+                    entry.getKey()
+            ));
+        }
+        saveAllAndFlushTerms(
+                aliasEntities,
+                "INGREDIENT_ALIAS_CONFLICT",
+                "One or more aliases conflict with an existing active ingredient name or alias"
+        );
+        return desiredAliases.values().stream()
+                .sorted(String::compareTo)
+                .toList();
+    }
+
+    private List<String> syncIngredientTermsOnUpdate(
+            Ingredient savedIngredient,
+            String displayName,
+            String normalizedName,
+            Map<String, String> desiredAliases
+    ) {
+        if (ingredientTermRepository == null) {
+            return List.copyOf(desiredAliases.values());
+        }
+        List<IngredientTerm> existingTerms = ingredientTermRepository.findAllActiveByIngredientId(savedIngredient.getId());
+        IngredientTerm canonicalTerm = null;
+        Map<String, IngredientTerm> activeAliasByNormalized = new LinkedHashMap<>();
+        List<IngredientTerm> aliasesToSoftDelete = new ArrayList<>();
+        var deletedAt = clock.instant();
+
+        for (IngredientTerm term : existingTerms) {
+            if (term.getTermType() == IngredientTermType.CANONICAL && canonicalTerm == null) {
+                canonicalTerm = term;
+            } else if (term.getTermType() == IngredientTermType.ALIAS) {
+                String norm = term.getNormalizedTerm().toLowerCase(Locale.ROOT);
+                // Release aliases that were removed OR promoted to this ingredient's own CANONICAL term.
+                if (!desiredAliases.containsKey(norm) || norm.equals(normalizedName)) {
+                    term.softDelete(deletedAt);
+                    aliasesToSoftDelete.add(term);
+                } else {
+                    activeAliasByNormalized.put(norm, term);
+                }
+            }
+        }
+
+        if (!aliasesToSoftDelete.isEmpty()) {
+            ingredientTermRepository.saveAllAndFlush(aliasesToSoftDelete);
+        }
+
+        if (canonicalTerm == null) {
+            canonicalTerm = new IngredientTerm(savedIngredient, IngredientTermType.CANONICAL, displayName, normalizedName);
+        } else {
+            canonicalTerm.setDisplayTerm(displayName);
+            canonicalTerm.setNormalizedTerm(normalizedName);
+        }
+        saveAndFlushTerm(
+                canonicalTerm,
+                "INGREDIENT_NAME_ALREADY_EXISTS",
+                "An active ingredient or alias with the same normalized name already exists"
+        );
+
+        List<IngredientTerm> aliasesToPersist = new ArrayList<>();
+        for (Map.Entry<String, String> entry : desiredAliases.entrySet()) {
+            IngredientTerm retained = activeAliasByNormalized.get(entry.getKey());
+            if (retained != null) {
+                if (!retained.getDisplayTerm().equals(entry.getValue())) {
+                    retained.setDisplayTerm(entry.getValue());
+                    aliasesToPersist.add(retained);
+                }
+            } else {
+                aliasesToPersist.add(new IngredientTerm(
+                        savedIngredient,
+                        IngredientTermType.ALIAS,
+                        entry.getValue(),
+                        entry.getKey()
+                ));
+            }
+        }
+        if (!aliasesToPersist.isEmpty()) {
+            saveAllAndFlushTerms(
+                    aliasesToPersist,
+                    "INGREDIENT_ALIAS_CONFLICT",
+                    "One or more aliases conflict with an existing active ingredient name or alias"
+            );
+        }
+        return desiredAliases.values().stream()
+                .sorted(String::compareTo)
+                .toList();
+    }
+
+    private void saveAndFlushTerm(IngredientTerm term, String conflictErrorCode, String conflictMessage) {
+        try {
+            ingredientTermRepository.saveAndFlush(term);
+        } catch (DataIntegrityViolationException ex) {
+            mapTermConstraintConflictOrRethrow(ex, conflictErrorCode, conflictMessage);
+        }
+    }
+
+    private void saveAllAndFlushTerms(List<IngredientTerm> terms, String conflictErrorCode, String conflictMessage) {
+        try {
+            ingredientTermRepository.saveAllAndFlush(terms);
+        } catch (DataIntegrityViolationException ex) {
+            mapTermConstraintConflictOrRethrow(ex, conflictErrorCode, conflictMessage);
+        }
+    }
+
+    private static void mapTermConstraintConflictOrRethrow(
+            DataIntegrityViolationException ex,
+            String conflictErrorCode,
+            String conflictMessage
+    ) {
+        String constraint = PostgresConstraintUtils.findUniqueConstraintViolationName(ex).orElse("");
+        if ("uq_ingredient_terms_norm_active".equals(constraint)) {
+            throw new DuplicateResourceException(conflictErrorCode, conflictMessage);
+        }
+        throw ex;
+    }
+
+    private Map<String, String> normalizeAliases(List<String> rawAliases, String ownCanonicalNormalizedName) {
+        if (rawAliases == null || rawAliases.isEmpty()) {
+            return Map.of();
+        }
+        if (rawAliases.size() > MAX_ALIASES) {
+            throw new BadRequestException("Aliases list must not exceed " + MAX_ALIASES + " entries");
+        }
+        Map<String, String> deduplicated = new LinkedHashMap<>();
+        for (String rawAlias : rawAliases) {
+            String collapsed = NormalizationUtils.collapseWhitespace(rawAlias);
+            if (collapsed == null) {
+                throw new BadRequestException("INVALID_INGREDIENT_ALIAS", "Ingredient alias must not be blank");
+            }
+            if (collapsed.length() < MIN_ALIAS_LENGTH || collapsed.length() > MAX_ALIAS_LENGTH) {
+                throw new BadRequestException(
+                        "INVALID_INGREDIENT_ALIAS",
+                        "Ingredient alias must be between " + MIN_ALIAS_LENGTH + " and " + MAX_ALIAS_LENGTH + " characters"
+                );
+            }
+            NormalizationUtils.rejectHtmlMarkup(collapsed, "aliases");
+            String normalizedAlias = NormalizationUtils.normalizeSearchText(collapsed);
+            if (normalizedAlias == null || normalizedAlias.length() > MAX_ALIAS_LENGTH) {
+                throw new BadRequestException(
+                        "INVALID_INGREDIENT_ALIAS",
+                        "Ingredient alias must contain valid alphanumeric text within " + MAX_ALIAS_LENGTH + " characters"
+                );
+            }
+            if (!normalizedAlias.equals(ownCanonicalNormalizedName)) {
+                deduplicated.putIfAbsent(normalizedAlias, collapsed);
+            }
+        }
+        return deduplicated;
+    }
+
+    private List<String> loadAliasesForIngredient(UUID ingredientId) {
+        if (ingredientTermRepository == null || ingredientId == null) {
+            return List.of();
+        }
+        return ingredientTermRepository.findAllActiveAliasesByIngredientIdIn(List.of(ingredientId)).stream()
+                .map(IngredientTerm::getDisplayTerm)
+                .toList();
+    }
+
+    private Map<UUID, List<String>> loadAliasesByIngredientIds(Collection<Ingredient> ingredients) {
+        if (ingredientTermRepository == null || ingredients == null || ingredients.isEmpty()) {
+            return Map.of();
+        }
+        List<UUID> ids = ingredients.stream()
+                .map(Ingredient::getId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, List<String>> result = new LinkedHashMap<>();
+        for (IngredientTerm term : ingredientTermRepository.findAllActiveAliasesByIngredientIdIn(ids)) {
+            result.computeIfAbsent(term.getIngredient().getId(), ignored -> new java.util.ArrayList<>())
+                    .add(term.getDisplayTerm());
+        }
+        return result;
+    }
+
+    private Page<IngredientResponse> mapResponsePage(Page<Ingredient> page) {
+        Map<UUID, List<String>> aliasesById = loadAliasesByIngredientIds(page.getContent());
+        List<IngredientResponse> content = page.getContent().stream()
+                .map(ing -> ingredientMapper.toResponse(ing, aliasesById.getOrDefault(ing.getId(), List.of())))
+                .toList();
+        return new PageImpl<>(content, page.getPageable(), page.getTotalElements());
+    }
+
+    private Page<IngredientSummaryResponse> mapSummaryPage(Page<Ingredient> page) {
+        Map<UUID, List<String>> aliasesById = loadAliasesByIngredientIds(page.getContent());
+        List<IngredientSummaryResponse> content = page.getContent().stream()
+                .map(ing -> ingredientMapper.toSummaryResponse(ing, aliasesById.getOrDefault(ing.getId(), List.of())))
+                .toList();
+        return new PageImpl<>(content, page.getPageable(), page.getTotalElements());
     }
 
     private String normalizeAndValidateCode(String rawCode) {

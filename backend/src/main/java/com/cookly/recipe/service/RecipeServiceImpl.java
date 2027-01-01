@@ -13,10 +13,14 @@ import com.cookly.common.util.NormalizationUtils;
 import com.cookly.common.util.PaginationUtils;
 import com.cookly.common.util.PostgresConstraintUtils;
 import com.cookly.ingredient.entity.Ingredient;
+import com.cookly.ingredient.entity.IngredientTerm;
+import com.cookly.ingredient.entity.IngredientTermType;
 import com.cookly.ingredient.repository.IngredientRepository;
+import com.cookly.ingredient.repository.IngredientTermRepository;
 import com.cookly.ingredient.service.IngredientService;
 import com.cookly.media.service.ClaimedMediaAsset;
 import com.cookly.media.service.MediaAssetBindingService;
+import com.cookly.recipe.dto.AliasResolutionItem;
 import com.cookly.recipe.dto.CookingModeResponse;
 import com.cookly.recipe.dto.CookingStepRequest;
 import com.cookly.recipe.dto.CreateRecipeRequest;
@@ -39,6 +43,7 @@ import com.cookly.recipe.entity.ModerationAction;
 import com.cookly.recipe.entity.ModerationLog;
 import com.cookly.recipe.entity.Recipe;
 import com.cookly.recipe.entity.RecipeDifficulty;
+import com.cookly.recipe.entity.RecipeEngagementStats;
 import com.cookly.recipe.entity.RecipeImage;
 import com.cookly.recipe.entity.RecipeImageType;
 import com.cookly.recipe.entity.RecipeIngredient;
@@ -53,7 +58,9 @@ import com.cookly.recipe.repository.ModerationLogRepository;
 import com.cookly.recipe.repository.RecipeImageRepository;
 import com.cookly.recipe.repository.RecipeIngredientRepository;
 import com.cookly.recipe.repository.RecipeNutritionRepository;
+import com.cookly.recipe.repository.RecipeEngagementStatsRepository;
 import com.cookly.recipe.repository.RecipeRepository;
+import com.cookly.recipe.repository.RecipeSmartSearchRepository.SmartRecipeScoreRow;
 import com.cookly.recipe.repository.RecipeSpecifications;
 import com.cookly.recipe.repository.RecipeTagRepository;
 import com.cookly.user.entity.User;
@@ -62,8 +69,13 @@ import com.cookly.user.repository.UserRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import org.hibernate.Hibernate;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
+import com.cookly.common.event.CooklyNotificationEvent;
+import com.cookly.common.event.NotificationEventType;
+import com.cookly.common.event.NotificationReferenceType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -122,6 +134,7 @@ public class RecipeServiceImpl implements RecipeService {
     private static final int MAX_STEPS_PER_RECIPE = 100;
     private static final int MAX_IMAGES_PER_RECIPE = 50;
     private static final int MAX_SMART_INPUT_COUNT = 50;
+    private static final int MAX_SMART_SEARCH_PAGE_SIZE = 50;
 
     private static final BigDecimal MAX_INGREDIENT_QUANTITY = new BigDecimal("9999999.999");
     private static final BigDecimal MAX_NUTRITION_DECIMAL = new BigDecimal("999999.99");
@@ -181,11 +194,15 @@ public class RecipeServiceImpl implements RecipeService {
     private final CategoryRepository categoryRepository;
     private final IngredientService ingredientService;
     private final IngredientRepository ingredientRepository;
+    private final IngredientTermRepository ingredientTermRepository;
     private final TagService tagService;
     private final UserRepository userRepository;
     private final RecipeMapper recipeMapper;
     private final MediaAssetBindingService mediaAssetBindingService;
     private final EntityManager entityManager;
+    private final RecipeEngagementStatsRepository recipeEngagementStatsRepository;
+    private final RecipeViewerFavoritePort recipeViewerFavoritePort;
+    private final ApplicationEventPublisher applicationEventPublisher;
     private final Clock clock;
 
     public RecipeServiceImpl(
@@ -225,7 +242,6 @@ public class RecipeServiceImpl implements RecipeService {
         );
     }
 
-    @Autowired
     public RecipeServiceImpl(
             RecipeRepository recipeRepository,
             RecipeIngredientRepository recipeIngredientRepository,
@@ -245,6 +261,101 @@ public class RecipeServiceImpl implements RecipeService {
             EntityManager entityManager,
             Clock clock
     ) {
+        this(
+                recipeRepository,
+                recipeIngredientRepository,
+                cookingStepRepository,
+                recipeImageRepository,
+                recipeNutritionRepository,
+                recipeTagRepository,
+                moderationLogRepository,
+                categoryService,
+                categoryRepository,
+                ingredientService,
+                ingredientRepository,
+                tagService,
+                userRepository,
+                recipeMapper,
+                mediaAssetBindingService,
+                entityManager,
+                null,
+                null,
+                null,
+                clock
+        );
+    }
+
+    public RecipeServiceImpl(
+            RecipeRepository recipeRepository,
+            RecipeIngredientRepository recipeIngredientRepository,
+            CookingStepRepository cookingStepRepository,
+            RecipeImageRepository recipeImageRepository,
+            RecipeNutritionRepository recipeNutritionRepository,
+            RecipeTagRepository recipeTagRepository,
+            ModerationLogRepository moderationLogRepository,
+            CategoryService categoryService,
+            CategoryRepository categoryRepository,
+            IngredientService ingredientService,
+            IngredientRepository ingredientRepository,
+            TagService tagService,
+            UserRepository userRepository,
+            RecipeMapper recipeMapper,
+            MediaAssetBindingService mediaAssetBindingService,
+            EntityManager entityManager,
+            ObjectProvider<RecipeEngagementStatsRepository> recipeEngagementStatsRepositoryProvider,
+            ObjectProvider<RecipeViewerFavoritePort> recipeViewerFavoritePortProvider,
+            ObjectProvider<IngredientTermRepository> ingredientTermRepositoryProvider,
+            Clock clock
+    ) {
+        this(
+                recipeRepository,
+                recipeIngredientRepository,
+                cookingStepRepository,
+                recipeImageRepository,
+                recipeNutritionRepository,
+                recipeTagRepository,
+                moderationLogRepository,
+                categoryService,
+                categoryRepository,
+                ingredientService,
+                ingredientRepository,
+                tagService,
+                userRepository,
+                recipeMapper,
+                mediaAssetBindingService,
+                entityManager,
+                recipeEngagementStatsRepositoryProvider,
+                recipeViewerFavoritePortProvider,
+                ingredientTermRepositoryProvider,
+                null,
+                clock
+        );
+    }
+
+    @Autowired
+    public RecipeServiceImpl(
+            RecipeRepository recipeRepository,
+            RecipeIngredientRepository recipeIngredientRepository,
+            CookingStepRepository cookingStepRepository,
+            RecipeImageRepository recipeImageRepository,
+            RecipeNutritionRepository recipeNutritionRepository,
+            RecipeTagRepository recipeTagRepository,
+            ModerationLogRepository moderationLogRepository,
+            CategoryService categoryService,
+            CategoryRepository categoryRepository,
+            IngredientService ingredientService,
+            IngredientRepository ingredientRepository,
+            TagService tagService,
+            UserRepository userRepository,
+            RecipeMapper recipeMapper,
+            MediaAssetBindingService mediaAssetBindingService,
+            EntityManager entityManager,
+            ObjectProvider<RecipeEngagementStatsRepository> recipeEngagementStatsRepositoryProvider,
+            ObjectProvider<RecipeViewerFavoritePort> recipeViewerFavoritePortProvider,
+            ObjectProvider<IngredientTermRepository> ingredientTermRepositoryProvider,
+            ObjectProvider<ApplicationEventPublisher> applicationEventPublisherProvider,
+            Clock clock
+    ) {
         this.recipeRepository = recipeRepository;
         this.recipeIngredientRepository = recipeIngredientRepository;
         this.cookingStepRepository = cookingStepRepository;
@@ -256,11 +367,23 @@ public class RecipeServiceImpl implements RecipeService {
         this.categoryRepository = categoryRepository;
         this.ingredientService = ingredientService;
         this.ingredientRepository = ingredientRepository;
+        this.ingredientTermRepository = ingredientTermRepositoryProvider != null
+                ? ingredientTermRepositoryProvider.getIfAvailable()
+                : null;
         this.tagService = tagService;
         this.userRepository = userRepository;
         this.recipeMapper = recipeMapper;
         this.mediaAssetBindingService = mediaAssetBindingService;
         this.entityManager = entityManager;
+        this.recipeEngagementStatsRepository = recipeEngagementStatsRepositoryProvider != null
+                ? recipeEngagementStatsRepositoryProvider.getIfAvailable()
+                : null;
+        this.recipeViewerFavoritePort = recipeViewerFavoritePortProvider != null
+                ? recipeViewerFavoritePortProvider.getIfAvailable()
+                : null;
+        this.applicationEventPublisher = applicationEventPublisherProvider != null
+                ? applicationEventPublisherProvider.getIfAvailable()
+                : null;
         this.clock = clock;
     }
 
@@ -394,6 +517,9 @@ public class RecipeServiceImpl implements RecipeService {
         applyChildrenToRecipe(recipe, preparedIngredients, payload.cookingSteps(), resolvedImages, List.of());
 
         Recipe savedRecipe = persistRecipe(recipe);
+        if (recipeEngagementStatsRepository != null) {
+            recipeEngagementStatsRepository.initializeIfAbsent(savedRecipe.getId());
+        }
         List<TagResponse> mappedTags = List.of();
         if (!resolvedTags.isEmpty()) {
             List<RecipeTag> attachedTags = resolvedTags.stream()
@@ -798,6 +924,16 @@ public class RecipeServiceImpl implements RecipeService {
 
         Recipe savedRecipe = persistRecipe(recipe);
         recordModerationLog(savedRecipe, admin, ModerationAction.PUBLISH, previousStatus, RecipeStatus.PUBLISHED, null, now);
+        publishRecipeModerationNotification(
+                savedRecipe,
+                admin.getId(),
+                NotificationEventType.RECIPE_PUBLISHED,
+                "Công thức đã được xuất bản",
+                "Công thức \"" + CooklyNotificationEvent.sanitizeSnippet(savedRecipe.getTitle(), 120)
+                        + "\" của bạn đã qua kiểm duyệt và hiển thị công khai.",
+                savedRecipe.getSlug() != null ? "/recipes/" + savedRecipe.getSlug() : null,
+                "recipe:publish:" + savedRecipe.getId() + ":" + savedRecipe.getVersion()
+        );
         return loadAndMapDetail(savedRecipe, true);
     }
 
@@ -863,6 +999,16 @@ public class RecipeServiceImpl implements RecipeService {
 
         Recipe savedRecipe = persistRecipe(recipe);
         recordModerationLog(savedRecipe, admin, ModerationAction.REJECT, RecipeStatus.PENDING_REVIEW, RecipeStatus.REJECTED, reason, now);
+        publishRecipeModerationNotification(
+                savedRecipe,
+                admin.getId(),
+                NotificationEventType.RECIPE_REJECTED,
+                "Công thức cần chỉnh sửa thêm",
+                "Công thức \"" + CooklyNotificationEvent.sanitizeSnippet(savedRecipe.getTitle(), 120)
+                        + "\" chưa được duyệt xuất bản. Vui lòng kiểm tra lý do từ chối trong hồ sơ tác giả.",
+                "/profile",
+                "recipe:reject:" + savedRecipe.getId() + ":" + savedRecipe.getVersion()
+        );
         return loadAndMapDetail(savedRecipe, true);
     }
 
@@ -891,7 +1037,46 @@ public class RecipeServiceImpl implements RecipeService {
 
         Recipe savedRecipe = persistRecipe(recipe);
         recordModerationLog(savedRecipe, admin, ModerationAction.ARCHIVE, RecipeStatus.PUBLISHED, RecipeStatus.ARCHIVED, null, now);
+        publishRecipeModerationNotification(
+                savedRecipe,
+                admin.getId(),
+                NotificationEventType.RECIPE_ARCHIVED,
+                "Công thức đã được lưu trữ",
+                "Công thức \"" + CooklyNotificationEvent.sanitizeSnippet(savedRecipe.getTitle(), 120)
+                        + "\" của bạn đã được chuyển sang trạng thái lưu trữ.",
+                null,
+                "recipe:archive:" + savedRecipe.getId() + ":" + savedRecipe.getVersion()
+        );
         return loadAndMapDetail(savedRecipe, true);
+    }
+
+    private void publishRecipeModerationNotification(
+            Recipe recipe,
+            UUID actorUserId,
+            NotificationEventType eventType,
+            String title,
+            String message,
+            String actionUrl,
+            String dedupKey
+    ) {
+        if (applicationEventPublisher == null || recipe == null || recipe.getAuthor() == null) {
+            return;
+        }
+        UUID authorId = recipe.getAuthor().getId();
+        if (authorId == null || Objects.equals(authorId, actorUserId)) {
+            return;
+        }
+        applicationEventPublisher.publishEvent(CooklyNotificationEvent.of(
+                authorId,
+                actorUserId,
+                eventType,
+                title,
+                message,
+                NotificationReferenceType.RECIPE,
+                recipe.getId(),
+                actionUrl,
+                dedupKey
+        ));
     }
 
     @Override
@@ -1012,6 +1197,12 @@ public class RecipeServiceImpl implements RecipeService {
     @Override
     @Transactional(readOnly = true)
     public RecipeDetailResponse getPublishedRecipeDetail(String slugOrId) {
+        return getPublishedRecipeDetail(slugOrId, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public RecipeDetailResponse getPublishedRecipeDetail(String slugOrId, UUID viewerUserId) {
         String lookup = NormalizationUtils.collapseWhitespace(slugOrId);
         if (lookup == null) {
             throw new BadRequestException("Recipe identifier must not be blank");
@@ -1028,7 +1219,7 @@ public class RecipeServiceImpl implements RecipeService {
                     )
                     .orElseThrow(() -> new ResourceNotFoundException("Recipe not found"));
         }
-        return loadAndMapDetail(recipe, false);
+        return loadAndMapDetail(recipe, false, viewerUserId);
     }
 
     @Override
@@ -1047,7 +1238,7 @@ public class RecipeServiceImpl implements RecipeService {
         if (!recipe.isPublished() && !isOwner) {
             throw new ForbiddenException("You do not have permission to view this recipe");
         }
-        return loadAndMapDetail(recipe, isOwner);
+        return loadAndMapDetail(recipe, isOwner, currentUserId);
     }
 
     @Override
@@ -1079,6 +1270,16 @@ public class RecipeServiceImpl implements RecipeService {
     @Override
     @Transactional(readOnly = true)
     public Page<RecipeSummaryResponse> searchPublishedRecipes(RecipeSearchCriteria criteria, Pageable pageable) {
+        return searchPublishedRecipes(criteria, pageable, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<RecipeSummaryResponse> searchPublishedRecipes(
+            RecipeSearchCriteria criteria,
+            Pageable pageable,
+            UUID viewerUserId
+    ) {
         validateSearchCriteria(criteria);
         Pageable normalizedPageable = PaginationUtils.normalizePageable(
                 pageable,
@@ -1090,7 +1291,7 @@ public class RecipeServiceImpl implements RecipeService {
                 RecipeSpecifications.buildPublicFilter(criteria),
                 normalizedPageable
         );
-        List<RecipeSummaryResponse> summaries = hydrateSummaries(page.getContent());
+        List<RecipeSummaryResponse> summaries = hydrateSummaries(page.getContent(), viewerUserId);
         return new PageImpl<>(summaries, normalizedPageable, page.getTotalElements());
     }
 
@@ -1104,7 +1305,7 @@ public class RecipeServiceImpl implements RecipeService {
             throw new ResourceNotFoundException("Recipe not found");
         }
         Pageable normalizedPageable = PaginationUtils.normalizeUnsortedPageable(pageable);
-        Page<ModerationLog> logs = moderationLogRepository.findAllByRecipeIdOrderByCreatedAtDescIdDesc(recipeId, normalizedPageable);
+        Page<ModerationLog> logs = moderationLogRepository.findAllByRecipeIdAndReviewIdIsNullOrderByCreatedAtDescIdDesc(recipeId, normalizedPageable);
         List<ModerationLogResponse> content = logs.getContent().stream()
                 .map(entry -> recipeMapper.toModerationLogResponse(entry, resolveUser(entry.getActor())))
                 .toList();
@@ -1166,6 +1367,16 @@ public class RecipeServiceImpl implements RecipeService {
             SmartIngredientSearchRequest request,
             Pageable pageable
     ) {
+        return smartSearchPublishedRecipes(request, pageable, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<SmartIngredientSearchResult> smartSearchPublishedRecipes(
+            SmartIngredientSearchRequest request,
+            Pageable pageable,
+            UUID viewerUserId
+    ) {
         if (request == null) {
             throw new BadRequestException("Smart ingredient search request must not be null");
         }
@@ -1185,7 +1396,7 @@ public class RecipeServiceImpl implements RecipeService {
             }
         }
 
-        Set<String> normalizedQueryNames = new LinkedHashSet<>();
+        Map<String, String> normalizedToDisplayInput = new LinkedHashMap<>();
         for (String rawName : rawNames) {
             String collapsed = NormalizationUtils.collapseWhitespace(rawName);
             if (collapsed == null) {
@@ -1194,185 +1405,212 @@ public class RecipeServiceImpl implements RecipeService {
             NormalizationUtils.rejectHtmlMarkup(collapsed, "ingredientNames");
             String normalized = NormalizationUtils.normalizeSearchText(collapsed);
             if (normalized != null) {
-                normalizedQueryNames.add(normalized);
+                normalizedToDisplayInput.putIfAbsent(normalized, collapsed);
             }
         }
 
-        if (requestedIds.isEmpty() && normalizedQueryNames.isEmpty()) {
+        if (requestedIds.isEmpty() && normalizedToDisplayInput.isEmpty()) {
             throw new BadRequestException("At least one ingredient ID or ingredient name must be provided");
         }
 
-        boolean includeOptional = Boolean.TRUE.equals(request.includeOptionalIngredients());
-
-        Map<UUID, Ingredient> usableByRequestedIds = requestedIds.isEmpty()
-                ? Map.of()
-                : ingredientService.findUsableByIds(requestedIds);
-
-        List<Ingredient> usableByRequestedNames = normalizedQueryNames.isEmpty()
-                ? List.of()
-                : ingredientRepository.findAllActiveByLowerNormalizedNameIn(normalizedQueryNames);
-
-        Set<UUID> matchedMasterIds = new HashSet<>(usableByRequestedIds.keySet());
-        for (Ingredient matchedIngredient : usableByRequestedNames) {
-            matchedMasterIds.add(matchedIngredient.getId());
-        }
-
-        Set<String> matchedFreeTextNormalizedNames = new HashSet<>(normalizedQueryNames);
-        for (Ingredient master : usableByRequestedIds.values()) {
-            String normalizedMasterName = NormalizationUtils.normalizeSearchText(master.getNormalizedName());
-            if (normalizedMasterName != null) {
-                matchedFreeTextNormalizedNames.add(normalizedMasterName);
-            }
-        }
-
-        Pageable normalizedPageable = PaginationUtils.normalizeUnsortedPageable(pageable);
-        if (matchedMasterIds.isEmpty() && matchedFreeTextNormalizedNames.isEmpty()) {
-            return Page.empty(normalizedPageable);
-        }
-
-        List<Recipe> publishedRecipes = recipeRepository.findAllWithDetailsByStatusAndDeletedAtIsNull(RecipeStatus.PUBLISHED);
-        if (publishedRecipes.isEmpty()) {
-            return Page.empty(normalizedPageable);
-        }
-
-        List<RecipeIngredient> allIngredients = recipeIngredientRepository
-                .findAllWithIngredientByRecipeStatusAndDeletedAtIsNull(RecipeStatus.PUBLISHED);
-
-        Map<UUID, List<RecipeIngredient>> linesByRecipeId = new HashMap<>();
-        for (RecipeIngredient line : allIngredients) {
-            linesByRecipeId.computeIfAbsent(line.getRecipe().getId(), ignored -> new ArrayList<>()).add(line);
-        }
-
-        List<ScoredRecipeMatch> scoredMatches = new ArrayList<>();
-        for (Recipe recipe : publishedRecipes) {
-            List<RecipeIngredient> recipeLines = linesByRecipeId.getOrDefault(recipe.getId(), List.of());
-            if (recipeLines.isEmpty()) {
-                continue;
-            }
-            ScoredRecipeMatch match = scoreRecipeMatch(
-                    recipe,
-                    recipeLines,
-                    includeOptional,
-                    matchedMasterIds,
-                    matchedFreeTextNormalizedNames
-            );
-            if (match != null) {
-                scoredMatches.add(match);
-            }
-        }
-
-        scoredMatches.sort(
-                Comparator.comparing(ScoredRecipeMatch::matchRatio, Comparator.reverseOrder())
-                        .thenComparingInt(ScoredRecipeMatch::missingCount)
-                        .thenComparing(ScoredRecipeMatch::matchedCount, Comparator.reverseOrder())
-                        .thenComparing(
-                                match -> match.recipe().getPublishedAt(),
-                                Comparator.nullsLast(Comparator.reverseOrder())
-                        )
-                        .thenComparing(match -> match.recipe().getId())
+        Pageable basePageable = PaginationUtils.normalizeUnsortedPageable(pageable);
+        Pageable normalizedPageable = PageRequest.of(
+                basePageable.getPageNumber(),
+                Math.min(basePageable.getPageSize(), MAX_SMART_SEARCH_PAGE_SIZE)
         );
 
-        int totalMatches = scoredMatches.size();
-        int fromIndex = (int) Math.min(normalizedPageable.getOffset(), totalMatches);
-        int toIndex = Math.min(fromIndex + normalizedPageable.getPageSize(), totalMatches);
-        List<ScoredRecipeMatch> pageSlice = scoredMatches.subList(fromIndex, toIndex);
+        // Phase 1: Single-query exact B-Tree resolution on active non-deleted ingredients & unified ingredient_terms (zero pg_trgm).
+        Set<UUID> matchedMasterIds = new LinkedHashSet<>();
+        Set<String> unlinkedFallbackNormalizedNames = new LinkedHashSet<>();
+        Map<UUID, AliasResolutionItem> aliasResolutionByIngredientId = new LinkedHashMap<>();
+        Map<String, String> unrecognizedNormalizedToRaw = new LinkedHashMap<>();
 
-        if (pageSlice.isEmpty()) {
-            return new PageImpl<>(List.of(), normalizedPageable, totalMatches);
-        }
+        if (ingredientTermRepository != null) {
+            boolean hasIds = !requestedIds.isEmpty();
+            boolean hasTerms = !normalizedToDisplayInput.isEmpty();
+            Collection<UUID> queryIds = hasIds ? requestedIds : List.of(new UUID(0L, 0L));
+            Collection<String> queryTerms = hasTerms ? normalizedToDisplayInput.keySet() : List.of("__cookly_no_term__");
 
-        List<RecipeSummaryResponse> summaries = hydrateSummaries(
-                pageSlice.stream().map(ScoredRecipeMatch::recipe).toList()
-        );
+            List<IngredientTerm> resolvedTerms = ingredientTermRepository
+                    .findAllUsableByIngredientIdsOrLowerNormalizedTerms(hasIds, queryIds, hasTerms, queryTerms);
+            Set<String> resolvedNormalizedInputs = new HashSet<>();
 
-        List<SmartIngredientSearchResult> results = new ArrayList<>(pageSlice.size());
-        for (int i = 0; i < pageSlice.size(); i++) {
-            ScoredRecipeMatch match = pageSlice.get(i);
-            results.add(new SmartIngredientSearchResult(
-                    summaries.get(i),
-                    match.matchedCount(),
-                    match.totalEvaluatedIngredients(),
-                    match.missingCount(),
-                    match.matchRatio(),
-                    match.matchedIngredients(),
-                    match.missingIngredients()
-            ));
-        }
+            for (IngredientTerm term : resolvedTerms) {
+                Ingredient master = term.getIngredient();
+                matchedMasterIds.add(master.getId());
+                String normMasterName = NormalizationUtils.normalizeSearchText(master.getNormalizedName());
+                if (normMasterName != null) {
+                    unlinkedFallbackNormalizedNames.add(normMasterName);
+                }
+                if (hasTerms) {
+                    String normTerm = term.getNormalizedTerm().toLowerCase(Locale.ROOT);
+                    if (normalizedToDisplayInput.containsKey(normTerm)) {
+                        resolvedNormalizedInputs.add(normTerm);
+                        if (term.getTermType() == IngredientTermType.ALIAS) {
+                            String rawInput = normalizedToDisplayInput.getOrDefault(normTerm, term.getDisplayTerm());
+                            aliasResolutionByIngredientId.putIfAbsent(
+                                    master.getId(),
+                                    new AliasResolutionItem(
+                                            rawInput,
+                                            master.getId(),
+                                            master.getName(),
+                                            term.getDisplayTerm()
+                                    )
+                            );
+                        }
+                    }
+                }
+            }
 
-        return new PageImpl<>(results, normalizedPageable, totalMatches);
-    }
-
-    private ScoredRecipeMatch scoreRecipeMatch(
-            Recipe recipe,
-            List<RecipeIngredient> recipeLines,
-            boolean includeOptional,
-            Set<UUID> matchedMasterIds,
-            Set<String> matchedNormalizedNames
-    ) {
-        List<RecipeIngredient> evaluatedLines;
-        if (includeOptional) {
-            evaluatedLines = recipeLines;
+            if (hasTerms) {
+                for (Map.Entry<String, String> entry : normalizedToDisplayInput.entrySet()) {
+                    if (!resolvedNormalizedInputs.contains(entry.getKey())) {
+                        unrecognizedNormalizedToRaw.put(entry.getKey(), entry.getValue());
+                        unlinkedFallbackNormalizedNames.add(entry.getKey());
+                    }
+                }
+            }
         } else {
-            List<RecipeIngredient> requiredLines = recipeLines.stream()
-                    .filter(line -> !line.isOptional())
-                    .toList();
-            evaluatedLines = requiredLines.isEmpty() ? recipeLines : requiredLines;
-        }
-
-        List<String> matchedNames = new ArrayList<>();
-        List<String> missingNames = new ArrayList<>();
-
-        for (RecipeIngredient line : evaluatedLines) {
-            if (isIngredientLineMatched(line, matchedMasterIds, matchedNormalizedNames)) {
-                matchedNames.add(line.getIngredientName());
-            } else {
-                missingNames.add(line.getIngredientName());
+            if (!requestedIds.isEmpty()) {
+                Map<UUID, Ingredient> usableByIds = ingredientService.findUsableByIds(requestedIds);
+                for (Ingredient master : usableByIds.values()) {
+                    matchedMasterIds.add(master.getId());
+                    String normMasterName = NormalizationUtils.normalizeSearchText(master.getNormalizedName());
+                    if (normMasterName != null) {
+                        unlinkedFallbackNormalizedNames.add(normMasterName);
+                    }
+                }
             }
-        }
-
-        if (matchedNames.isEmpty()) {
-            return null;
-        }
-
-        int matchedCount = matchedNames.size();
-        int totalCount = evaluatedLines.size();
-        int missingCount = missingNames.size();
-        BigDecimal matchRatio = BigDecimal.valueOf(matchedCount)
-                .divide(BigDecimal.valueOf(totalCount), 4, RoundingMode.HALF_UP);
-
-        return new ScoredRecipeMatch(
-                recipe,
-                matchedCount,
-                totalCount,
-                missingCount,
-                matchRatio,
-                List.copyOf(matchedNames),
-                List.copyOf(missingNames)
-        );
-    }
-
-    private boolean isIngredientLineMatched(
-            RecipeIngredient line,
-            Set<UUID> matchedMasterIds,
-            Set<String> matchedNormalizedNames
-    ) {
-        Ingredient linked = line.getIngredient();
-        if (linked != null) {
-            if (matchedMasterIds.contains(linked.getId())) {
-                return true;
-            }
-            if (linked.isUsable()) {
-                String normalizedMaster = NormalizationUtils.normalizeSearchText(linked.getNormalizedName());
-                if (normalizedMaster != null && matchedNormalizedNames.contains(normalizedMaster)) {
-                    return true;
+            if (!normalizedToDisplayInput.isEmpty()) {
+                Set<String> resolvedNormalizedInputs = new HashSet<>();
+                List<Ingredient> usableByNames = ingredientRepository
+                        .findAllActiveByLowerNormalizedNameIn(normalizedToDisplayInput.keySet());
+                for (Ingredient master : usableByNames) {
+                    String normMasterName = NormalizationUtils.normalizeSearchText(master.getNormalizedName());
+                    if (normMasterName != null) {
+                        resolvedNormalizedInputs.add(normMasterName);
+                        unlinkedFallbackNormalizedNames.add(normMasterName);
+                    }
+                    matchedMasterIds.add(master.getId());
+                }
+                for (Map.Entry<String, String> entry : normalizedToDisplayInput.entrySet()) {
+                    if (!resolvedNormalizedInputs.contains(entry.getKey())) {
+                        unrecognizedNormalizedToRaw.put(entry.getKey(), entry.getValue());
+                        unlinkedFallbackNormalizedNames.add(entry.getKey());
+                    }
                 }
             }
         }
-        String normalizedLineName = NormalizationUtils.normalizeSearchText(line.getIngredientName());
-        return normalizedLineName != null && matchedNormalizedNames.contains(normalizedLineName);
+
+        if (matchedMasterIds.isEmpty() && unlinkedFallbackNormalizedNames.isEmpty()) {
+            return Page.empty(normalizedPageable);
+        }
+
+        // Phase 2: PostgreSQL SQL pushdown scoring, required-only aggregation & bounded LIMIT/OFFSET pagination.
+        Page<SmartRecipeScoreRow> scorePage = recipeRepository.findSmartIngredientMatches(
+                matchedMasterIds,
+                unlinkedFallbackNormalizedNames,
+                normalizedPageable
+        );
+        if (scorePage.isEmpty()) {
+            return new PageImpl<>(List.of(), normalizedPageable, scorePage.getTotalElements());
+        }
+
+        // Phase 3: Hydrate ONLY the matched page (<= 50 recipes) in bounded O(1) batch queries.
+        List<UUID> pageRecipeIds = scorePage.getContent().stream()
+                .map(SmartRecipeScoreRow::recipeId)
+                .toList();
+
+        Map<UUID, Recipe> loadedRecipesById = new HashMap<>();
+        for (Recipe recipe : recipeRepository.findAllPublishedWithDetailsByIdIn(pageRecipeIds)) {
+            loadedRecipesById.put(recipe.getId(), recipe);
+        }
+
+        List<Recipe> orderedPageRecipes = new ArrayList<>(pageRecipeIds.size());
+        for (UUID id : pageRecipeIds) {
+            Recipe loaded = loadedRecipesById.get(id);
+            if (loaded != null) {
+                orderedPageRecipes.add(loaded);
+            }
+        }
+
+        List<RecipeSummaryResponse> summaries = hydrateSummaries(orderedPageRecipes, viewerUserId);
+        Map<UUID, RecipeSummaryResponse> summaryByRecipeId = new HashMap<>(summaries.size());
+        for (RecipeSummaryResponse summary : summaries) {
+            summaryByRecipeId.put(summary.id(), summary);
+        }
+
+        Map<UUID, List<RecipeIngredient>> requiredLinesByRecipeId = new HashMap<>();
+        for (RecipeIngredient line : recipeIngredientRepository.findAllRequiredWithIngredientByRecipeIdIn(pageRecipeIds)) {
+            requiredLinesByRecipeId.computeIfAbsent(line.getRecipe().getId(), ignored -> new ArrayList<>()).add(line);
+        }
+
+        List<SmartIngredientSearchResult> results = new ArrayList<>(scorePage.getContent().size());
+        for (SmartRecipeScoreRow row : scorePage.getContent()) {
+            RecipeSummaryResponse summary = summaryByRecipeId.get(row.recipeId());
+            if (summary == null) {
+                continue;
+            }
+            List<RecipeIngredient> requiredLines = requiredLinesByRecipeId.getOrDefault(row.recipeId(), List.of());
+            List<String> matchedNames = new ArrayList<>();
+            List<String> missingNames = new ArrayList<>();
+            List<AliasResolutionItem> recipeAliases = new ArrayList<>();
+            Set<UUID> recordedAliasIngredientIds = new HashSet<>();
+            Set<String> fallbackMatchedKeys = new HashSet<>();
+
+            for (RecipeIngredient line : requiredLines) {
+                UUID linkedId = line.getIngredient() != null ? line.getIngredient().getId() : null;
+                boolean matchedByMasterId = linkedId != null && matchedMasterIds.contains(linkedId);
+                String normLineName = NormalizationUtils.normalizeSearchText(line.getIngredientName());
+                // Fallback text matching applies exclusively to unlinked free-text rows (linkedId == null).
+                boolean matchedByUnlinked = linkedId == null
+                        && normLineName != null
+                        && unlinkedFallbackNormalizedNames.contains(normLineName);
+
+                if (matchedByMasterId || matchedByUnlinked) {
+                    matchedNames.add(line.getIngredientName());
+                    if (matchedByMasterId && recordedAliasIngredientIds.add(linkedId)) {
+                        AliasResolutionItem aliasItem = aliasResolutionByIngredientId.get(linkedId);
+                        if (aliasItem != null) {
+                            recipeAliases.add(aliasItem);
+                        }
+                    }
+                    if (matchedByUnlinked && unrecognizedNormalizedToRaw.containsKey(normLineName)) {
+                        fallbackMatchedKeys.add(normLineName);
+                    }
+                } else {
+                    missingNames.add(line.getIngredientName());
+                }
+            }
+
+            List<String> unrecognizedForRecipe = new ArrayList<>();
+            for (Map.Entry<String, String> entry : unrecognizedNormalizedToRaw.entrySet()) {
+                if (!fallbackMatchedKeys.contains(entry.getKey())) {
+                    unrecognizedForRecipe.add(entry.getValue());
+                }
+            }
+
+            results.add(new SmartIngredientSearchResult(
+                    summary,
+                    row.matchedCount(),
+                    row.totalRequiredIngredients(),
+                    row.missingCount(),
+                    row.matchRatio(),
+                    matchedNames,
+                    missingNames,
+                    recipeAliases,
+                    unrecognizedForRecipe
+            ));
+        }
+
+        return new PageImpl<>(results, normalizedPageable, scorePage.getTotalElements());
     }
 
     private List<RecipeSummaryResponse> hydrateSummaries(List<Recipe> recipes) {
+        return hydrateSummaries(recipes, null);
+    }
+
+    private List<RecipeSummaryResponse> hydrateSummaries(List<Recipe> recipes, UUID viewerUserId) {
         if (recipes.isEmpty()) {
             return List.of();
         }
@@ -1426,28 +1664,57 @@ public class RecipeServiceImpl implements RecipeService {
                     .add(recipeMapper.toTagResponse(recipeTag.getTag()));
         }
 
+        Map<UUID, RecipeEngagementStats> statsByRecipeId = new HashMap<>();
+        if (recipeEngagementStatsRepository != null) {
+            for (RecipeEngagementStats stats : recipeEngagementStatsRepository.findAllByRecipeIdIn(recipeIds)) {
+                statsByRecipeId.put(stats.getRecipeId(), stats);
+            }
+        }
+
+        Set<UUID> viewerFavoritedIds = viewerUserId != null && recipeViewerFavoritePort != null
+                ? recipeViewerFavoritePort.findFavoritedRecipeIds(viewerUserId, recipeIds)
+                : Set.of();
+
         List<RecipeSummaryResponse> summaries = new ArrayList<>(recipes.size());
         for (Recipe recipe : recipes) {
             UUID id = recipe.getId();
+            Boolean viewerFavorited = viewerUserId != null ? Boolean.valueOf(viewerFavoritedIds.contains(id)) : null;
             summaries.add(recipeMapper.toSummaryResponse(
                     recipe,
                     categoryMap.get(recipe.getCategory().getId()),
                     authorMap.get(recipe.getAuthor().getId()),
                     imagesByRecipeId.getOrDefault(id, List.of()),
                     nutritionByRecipeId.get(id),
-                    tagsByRecipeId.getOrDefault(id, List.of())
+                    tagsByRecipeId.getOrDefault(id, List.of()),
+                    statsByRecipeId.get(id),
+                    viewerFavorited
             ));
         }
         return summaries;
     }
 
     private RecipeDetailResponse loadAndMapDetail(Recipe recipe, boolean includeModerationMetadata) {
+        return loadAndMapDetail(recipe, includeModerationMetadata, null);
+    }
+
+    private RecipeDetailResponse loadAndMapDetail(
+            Recipe recipe,
+            boolean includeModerationMetadata,
+            UUID viewerUserId
+    ) {
         UUID recipeId = recipe.getId();
         List<RecipeIngredient> ingredients = recipeIngredientRepository.findAllWithIngredientByRecipeId(recipeId);
         List<CookingStep> steps = cookingStepRepository.findAllByRecipeIdOrderByStepNumberAsc(recipeId);
         List<RecipeImage> images = recipeImageRepository.findAllByRecipeIdOrderBySortOrderAsc(recipeId);
         RecipeNutrition nutrition = recipeNutritionRepository.findByRecipeId(recipeId).orElse(null);
         List<TagResponse> tags = recipeMapper.toTagResponses(recipeTagRepository.findAllWithTagByRecipeId(recipeId));
+
+        RecipeEngagementStats engagementStats = recipeEngagementStatsRepository != null
+                ? recipeEngagementStatsRepository.findById(recipeId).orElse(null)
+                : null;
+        Boolean viewerFavorited = viewerUserId != null && recipeViewerFavoritePort != null
+                ? Boolean.valueOf(recipeViewerFavoritePort.findFavoritedRecipeIds(viewerUserId, List.of(recipeId)).contains(recipeId))
+                : null;
 
         Category category = resolveCategory(recipe.getCategory());
         User author = resolveUser(recipe.getAuthor());
@@ -1463,7 +1730,9 @@ public class RecipeServiceImpl implements RecipeService {
                 images,
                 nutrition,
                 tags,
-                includeModerationMetadata
+                includeModerationMetadata,
+                engagementStats,
+                viewerFavorited
         );
     }
 
@@ -2335,6 +2604,15 @@ public class RecipeServiceImpl implements RecipeService {
         if (criteria.maxCalories() != null && criteria.maxCalories() < 0) {
             throw new BadRequestException("maxCalories must be greater than or equal to 0");
         }
+        if (criteria.minProteinG() != null && criteria.minProteinG().compareTo(BigDecimal.ZERO) < 0) {
+            throw new BadRequestException("minProteinG must be greater than or equal to 0");
+        }
+        if (criteria.maxCarbsG() != null && criteria.maxCarbsG().compareTo(BigDecimal.ZERO) < 0) {
+            throw new BadRequestException("maxCarbsG must be greater than or equal to 0");
+        }
+        if (criteria.maxFatG() != null && criteria.maxFatG().compareTo(BigDecimal.ZERO) < 0) {
+            throw new BadRequestException("maxFatG must be greater than or equal to 0");
+        }
         String keyword = NormalizationUtils.collapseWhitespace(criteria.q());
         if (keyword != null && keyword.length() > MAX_SEARCH_QUERY_LENGTH) {
             throw new BadRequestException(
@@ -2449,17 +2727,6 @@ public class RecipeServiceImpl implements RecipeService {
             BigDecimal sugarG,
             BigDecimal sodiumMg,
             String servingUnit
-    ) {
-    }
-
-    private record ScoredRecipeMatch(
-            Recipe recipe,
-            int matchedCount,
-            int totalEvaluatedIngredients,
-            int missingCount,
-            BigDecimal matchRatio,
-            List<String> matchedIngredients,
-            List<String> missingIngredients
     ) {
     }
 }

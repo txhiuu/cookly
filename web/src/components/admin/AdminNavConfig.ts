@@ -3,6 +3,7 @@ import {
   BookOpen,
   ClipboardCheck,
   FileSpreadsheet,
+  Flag,
   LayoutDashboard,
   ListTree,
   Sprout,
@@ -74,6 +75,12 @@ export const ADMIN_NAV_GROUPS: readonly AdminNavGroup[] = [
         icon: ClipboardCheck,
       },
       {
+        id: "moderation-reports",
+        label: "Báo cáo vi phạm",
+        href: "/admin/moderation/reports",
+        icon: Flag,
+      },
+      {
         id: "users",
         label: "Người dùng",
         href: "/admin/users",
@@ -138,6 +145,15 @@ export function getAdminBreadcrumbTitle(pathname: string | null): string {
   }
   if (pathname.startsWith("/admin/recipes/review/")) {
     return "Kiểm duyệt công thức";
+  }
+  if (
+    pathname === "/admin/moderation/reports" ||
+    pathname.startsWith("/admin/moderation/reports/")
+  ) {
+    return "Báo cáo vi phạm";
+  }
+  if (pathname.startsWith("/admin/moderation/reviews/")) {
+    return "Khôi phục đánh giá";
   }
   if (pathname === "/admin/recipes/new") {
     return "Tạo công thức";

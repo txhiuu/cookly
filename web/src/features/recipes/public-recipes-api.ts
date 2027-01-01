@@ -1,10 +1,17 @@
+import { apiClient } from "@/lib/api-client";
+import { getUserFriendlyErrorMessage, normalizeApiError } from "@/lib/errors";
 import { fetchPublicApiJson } from "@/lib/public-fetch";
+import type { ApiResponse, PageMeta } from "@/types/api";
 import {
   buildRecipeDetailApiPath,
   sanitizePublicMediaUrl,
   validateRecipeSlugOrId,
 } from "./recipe-detail-helpers";
 import type {
+  AliasResolutionItem,
+  CookingModeFetchResult,
+  CookingModeResponse,
+  CookingModeStepResponse,
   CookingStepResponse,
   PublicRecipeDetail,
   PublicRecipeDetailFetchResult,
@@ -14,6 +21,8 @@ import type {
   RecipeImageResponse,
   RecipeIngredientResponse,
   RecipeSummaryResponse,
+  SmartIngredientSearchRequestPayload,
+  SmartIngredientSearchResult,
 } from "./types";
 
 const ALLOWED_SORT_FIELDS = new Set([
@@ -73,6 +82,33 @@ export function buildPublicRecipesQueryString(
     params.maxCalories >= 0
   ) {
     search.set("maxCalories", String(params.maxCalories));
+  }
+  if (
+    typeof params.minProteinG === "number" &&
+    Number.isFinite(params.minProteinG) &&
+    params.minProteinG >= 0 &&
+    params.minProteinG <= 999_999.99
+  ) {
+    search.set("minProteinG", String(params.minProteinG));
+  }
+  if (
+    typeof params.maxCarbsG === "number" &&
+    Number.isFinite(params.maxCarbsG) &&
+    params.maxCarbsG >= 0 &&
+    params.maxCarbsG <= 999_999.99
+  ) {
+    search.set("maxCarbsG", String(params.maxCarbsG));
+  }
+  if (
+    typeof params.maxFatG === "number" &&
+    Number.isFinite(params.maxFatG) &&
+    params.maxFatG >= 0 &&
+    params.maxFatG <= 999_999.99
+  ) {
+    search.set("maxFatG", String(params.maxFatG));
+  }
+  if (typeof params.hasNutrition === "boolean") {
+    search.set("hasNutrition", String(params.hasNutrition));
   }
   if (typeof params.tag === "string" && params.tag.trim()) {
     search.set("tag", params.tag.trim());
@@ -467,4 +503,350 @@ export async function fetchPublicRecipeDetail(
     errorCode: null,
     errorMessage: null,
   };
+}
+
+export const MAX_SMART_SEARCH_INGREDIENTS = 50;
+export const MAX_SMART_SEARCH_PAGE_SIZE = 50;
+export const DEFAULT_SMART_SEARCH_PAGE_SIZE = 12;
+
+export interface ExecuteSmartIngredientSearchOptions {
+  page?: number;
+  size?: number;
+  signal?: AbortSignal;
+}
+
+export interface ExecuteSmartIngredientSearchOutput {
+  items: SmartIngredientSearchResult[];
+  meta: PageMeta | null;
+}
+
+function normalizeAliasResolutions(raw: unknown): AliasResolutionItem[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  return raw.filter(
+    (item): item is AliasResolutionItem =>
+      typeof item === "object" &&
+      item !== null &&
+      typeof (item as Partial<AliasResolutionItem>).input === "string" &&
+      typeof (item as Partial<AliasResolutionItem>).canonicalName === "string",
+  );
+}
+
+function normalizeStringList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  return raw.filter((item): item is string => typeof item === "string");
+}
+
+function normalizeSmartSearchItems(rawList: unknown): SmartIngredientSearchResult[] {
+  if (!Array.isArray(rawList)) {
+    return [];
+  }
+  const normalized: SmartIngredientSearchResult[] = [];
+  for (const rawItem of rawList) {
+    if (typeof rawItem !== "object" || rawItem === null) {
+      continue;
+    }
+    const candidate = rawItem as Partial<SmartIngredientSearchResult>;
+    const validRecipes = normalizePublishedRecipeItems([candidate.recipe]);
+    if (validRecipes.length === 0) {
+      continue;
+    }
+    normalized.push({
+      recipe: validRecipes[0],
+      matchedCount:
+        typeof candidate.matchedCount === "number" && Number.isFinite(candidate.matchedCount)
+          ? candidate.matchedCount
+          : 0,
+      totalRequiredIngredients:
+        typeof candidate.totalRequiredIngredients === "number" &&
+        Number.isFinite(candidate.totalRequiredIngredients)
+          ? candidate.totalRequiredIngredients
+          : 0,
+      missingCount:
+        typeof candidate.missingCount === "number" && Number.isFinite(candidate.missingCount)
+          ? candidate.missingCount
+          : 0,
+      matchRatio:
+        typeof candidate.matchRatio === "number" || typeof candidate.matchRatio === "string"
+          ? candidate.matchRatio
+          : 0,
+      matchedIngredients: normalizeStringList(candidate.matchedIngredients),
+      missingIngredients: normalizeStringList(candidate.missingIngredients),
+      resolvedByAliases: normalizeAliasResolutions(candidate.resolvedByAliases),
+      unrecognizedInputs: normalizeStringList(candidate.unrecognizedInputs),
+    });
+  }
+  return normalized;
+}
+
+/**
+ * Executes stateless Smart Ingredient Search (`POST /api/v1/recipes/search/smart-ingredients`).
+ * Respects `MAX_SMART_SEARCH_PAGE_SIZE = 50` and Backend required-only matching semantics (`OPD-04`).
+ */
+export async function executeSmartIngredientSearch(
+  payload: SmartIngredientSearchRequestPayload,
+  options: ExecuteSmartIngredientSearchOptions = {},
+): Promise<ExecuteSmartIngredientSearchOutput> {
+  const ingredientNames = Array.isArray(payload.ingredientNames)
+    ? payload.ingredientNames
+        .map((item) => item.trim().replace(/\s+/g, " "))
+        .filter((item) => item.length > 0)
+        .slice(0, MAX_SMART_SEARCH_INGREDIENTS)
+    : [];
+  const ingredientIds = Array.isArray(payload.ingredientIds)
+    ? payload.ingredientIds.filter((item) => typeof item === "string" && item.trim()).slice(0, MAX_SMART_SEARCH_INGREDIENTS)
+    : [];
+
+  if (ingredientIds.length === 0 && ingredientNames.length === 0) {
+    return { items: [], meta: null };
+  }
+
+  const page =
+    typeof options.page === "number" && Number.isInteger(options.page) && options.page >= 0
+      ? options.page
+      : 0;
+  const size =
+    typeof options.size === "number" &&
+    Number.isInteger(options.size) &&
+    options.size >= 1 &&
+    options.size <= MAX_SMART_SEARCH_PAGE_SIZE
+      ? options.size
+      : DEFAULT_SMART_SEARCH_PAGE_SIZE;
+
+  const query = new URLSearchParams({
+    page: String(page),
+    size: String(size),
+  });
+
+  const body: SmartIngredientSearchRequestPayload = {};
+  if (ingredientIds.length > 0) {
+    body.ingredientIds = ingredientIds;
+  }
+  if (ingredientNames.length > 0) {
+    body.ingredientNames = ingredientNames;
+  }
+
+  try {
+    const response = await apiClient.post<ApiResponse<SmartIngredientSearchResult[]>>(
+      `/recipes/search/smart-ingredients?${query.toString()}`,
+      body,
+      {
+        signal: options.signal,
+      },
+    );
+
+    return {
+      items: normalizeSmartSearchItems(response.data?.data),
+      meta: response.data?.meta ?? null,
+    };
+  } catch (error) {
+    const normalized = normalizeApiError(error);
+    if (normalized.isAborted) {
+      throw normalized;
+    }
+    throw new Error(getUserFriendlyErrorMessage(normalized), { cause: normalized });
+  }
+}
+
+function normalizeCookingModeSteps(rawList: unknown): CookingModeStepResponse[] {
+  if (!Array.isArray(rawList)) {
+    return [];
+  }
+  return rawList
+    .filter(
+      (step): step is CookingModeStepResponse =>
+        typeof step === "object" &&
+        step !== null &&
+        typeof (step as Partial<CookingModeStepResponse>).id === "string" &&
+        typeof (step as Partial<CookingModeStepResponse>).instruction === "string" &&
+        typeof (step as Partial<CookingModeStepResponse>).stepNumber === "number",
+    )
+    .map((step) => ({
+      id: step.id,
+      stepNumber: step.stepNumber,
+      title: typeof step.title === "string" ? step.title : null,
+      instruction: step.instruction,
+      durationSeconds:
+        typeof step.durationSeconds === "number" &&
+        Number.isFinite(step.durationSeconds)
+          ? step.durationSeconds
+          : null,
+      tip: typeof step.tip === "string" ? step.tip : null,
+      images: normalizeRecipeImages(step.images),
+    }))
+    .sort((a, b) => a.stepNumber - b.stepNumber);
+}
+
+function normalizeCookingModePayload(raw: unknown): CookingModeResponse | null {
+  if (typeof raw !== "object" || raw === null) {
+    return null;
+  }
+  const candidate = raw as Partial<CookingModeResponse>;
+  if (
+    typeof candidate.recipeId !== "string" ||
+    typeof candidate.title !== "string" ||
+    typeof candidate.slug !== "string"
+  ) {
+    return null;
+  }
+  const prepTimeMinutes =
+    typeof candidate.prepTimeMinutes === "number" &&
+    Number.isFinite(candidate.prepTimeMinutes) &&
+    candidate.prepTimeMinutes >= 0
+      ? candidate.prepTimeMinutes
+      : 0;
+  const cookTimeMinutes =
+    typeof candidate.cookTimeMinutes === "number" &&
+    Number.isFinite(candidate.cookTimeMinutes) &&
+    candidate.cookTimeMinutes >= 0
+      ? candidate.cookTimeMinutes
+      : 0;
+  const totalTimeMinutes =
+    typeof candidate.totalTimeMinutes === "number" &&
+    Number.isFinite(candidate.totalTimeMinutes) &&
+    candidate.totalTimeMinutes >= 0
+      ? candidate.totalTimeMinutes
+      : prepTimeMinutes + cookTimeMinutes;
+
+  return {
+    recipeId: candidate.recipeId,
+    recipeCode:
+      typeof candidate.recipeCode === "string" ? candidate.recipeCode : "",
+    title: candidate.title,
+    slug: candidate.slug,
+    prepTimeMinutes,
+    cookTimeMinutes,
+    totalTimeMinutes,
+    servings:
+      typeof candidate.servings === "number" &&
+      Number.isFinite(candidate.servings) &&
+      candidate.servings >= 1
+        ? candidate.servings
+        : 1,
+    coverImageUrl: sanitizePublicMediaUrl(candidate.coverImageUrl),
+    ingredients: normalizeIngredientItems(candidate.ingredients),
+    steps: normalizeCookingModeSteps(candidate.steps),
+  };
+}
+
+/**
+ * Fetches step-by-step Cooking Mode payload from public `GET /api/v1/recipes/{id}/cooking-mode`.
+ */
+export async function fetchRecipeCookingMode(
+  rawRecipeId: string,
+  options?: {
+    timeoutMs?: number;
+    fetchFn?: typeof fetch;
+    apiBaseUrl?: string;
+  },
+): Promise<CookingModeFetchResult> {
+  const validation = validateRecipeSlugOrId(rawRecipeId);
+  if (!validation.ok || !validation.isUuid) {
+    return {
+      ok: false,
+      fetchStatus: "INVALID_SLUG",
+      cookingMode: null,
+      errorCode: "INVALID_RECIPE_ID",
+      errorMessage: "Mã công thức không hợp lệ cho chế độ nấu.",
+    };
+  }
+
+  const res = await fetchPublicApiJson<CookingModeResponse>(
+    `/recipes/${encodeURIComponent(validation.normalized)}/cooking-mode`,
+    {
+      ...options,
+      httpErrorMessage:
+        "Hệ thống tạm thời chưa tải được dữ liệu chế độ nấu từ máy chủ.",
+      unavailableMessage:
+        "Chưa thể kết nối tới máy chủ để mở chế độ nấu lúc này. Vui lòng thử lại sau ít phút.",
+    },
+  );
+
+  if (!res.ok) {
+    const isGenuineNotFound =
+      res.httpStatus === 404 ||
+      res.errorCode === "RESOURCE_NOT_FOUND" ||
+      res.errorCode === "RECIPE_NOT_FOUND" ||
+      res.errorCode === "HTTP_404";
+
+    if (isGenuineNotFound) {
+      return {
+        ok: false,
+        fetchStatus: "NOT_FOUND",
+        cookingMode: null,
+        errorCode: res.errorCode ?? "RECIPE_NOT_FOUND",
+        errorMessage: "Không tìm thấy công thức đã xuất bản cho chế độ nấu.",
+      };
+    }
+
+    return {
+      ok: false,
+      fetchStatus: "ERROR",
+      cookingMode: null,
+      errorCode: res.errorCode,
+      errorMessage: res.errorMessage,
+    };
+  }
+
+  const normalized = normalizeCookingModePayload(res.data);
+  if (!normalized) {
+    return {
+      ok: false,
+      fetchStatus: "ERROR",
+      cookingMode: null,
+      errorCode: "INVALID_COOKING_MODE_PAYLOAD",
+      errorMessage: "Dữ liệu chế độ nấu trả về từ máy chủ không hợp lệ.",
+    };
+  }
+
+  return {
+    ok: true,
+    fetchStatus: "OK",
+    cookingMode: normalized,
+    errorCode: null,
+    errorMessage: null,
+  };
+}
+
+/**
+ * Resolves a slug or UUID cleanly and retrieves `GET /api/v1/recipes/{id}/cooking-mode`.
+ */
+export async function fetchCookingModeBySlugOrId(
+  rawSlugOrId: string,
+  options?: {
+    timeoutMs?: number;
+    fetchFn?: typeof fetch;
+    apiBaseUrl?: string;
+  },
+): Promise<CookingModeFetchResult> {
+  const validation = validateRecipeSlugOrId(rawSlugOrId);
+  if (!validation.ok) {
+    return {
+      ok: false,
+      fetchStatus: "INVALID_SLUG",
+      cookingMode: null,
+      errorCode: "INVALID_RECIPE_SLUG",
+      errorMessage: validation.errorMessage,
+    };
+  }
+
+  if (validation.isUuid) {
+    return fetchRecipeCookingMode(validation.normalized, options);
+  }
+
+  const detail = await fetchPublicRecipeDetail(validation.normalized, options);
+  if (!detail.ok || !detail.recipe) {
+    return {
+      ok: false,
+      fetchStatus: detail.fetchStatus,
+      cookingMode: null,
+      errorCode: detail.errorCode,
+      errorMessage: detail.errorMessage,
+    };
+  }
+
+  return fetchRecipeCookingMode(detail.recipe.id, options);
 }

@@ -1,5 +1,15 @@
 import type { RoleName, UserStatus } from "@/features/auth/types";
 import type {
+  RecipeReviewSummaryResponse,
+  ReviewModerationStatus,
+} from "@/features/interaction/types";
+import type {
+  ReportModerationAction,
+  ReportReasonType,
+  ReportStatus,
+  ReportTargetType,
+} from "@/features/moderation/types";
+import type {
   RecipeDetailResponse,
   RecipeDifficulty,
   RecipeImageType,
@@ -145,6 +155,7 @@ export interface AdminCategoryResponse {
   active: boolean;
   createdAt: string;
   updatedAt: string;
+  aliases?: string[];
 }
 
 export interface AdminCategoryListParams {
@@ -287,6 +298,7 @@ export interface AdminIngredientResponse {
   active: boolean;
   createdAt: string;
   updatedAt: string;
+  aliases?: string[];
 }
 
 export interface AdminIngredientListParams {
@@ -321,6 +333,7 @@ export interface AdminIngredientUpsertPayload {
   imageUrl: string | null;
   imagePublicId: string | null;
   active: boolean;
+  aliases?: string[];
 }
 
 export type AdminRecipeStatus = RecipeSummaryResponse["status"] | "ARCHIVED";
@@ -892,4 +905,143 @@ export interface AdminImportBatchListResult {
     totalPages: number;
     hasNext: boolean;
   };
+}
+
+export interface AdminModerationReportSummaryResponse {
+  id: string;
+  targetType: ReportTargetType;
+  targetId: string;
+  reporter: UserSummaryResponse | null;
+  targetAuthor: UserSummaryResponse | null;
+  targetContentSnapshot: string;
+  reasonType: ReportReasonType;
+  reasonDetail: string | null;
+  status: ReportStatus;
+  resolutionAction: ReportModerationAction | null;
+  resolutionNote: string | null;
+  resolvedBy: UserSummaryResponse | null;
+  resolvedAt: string | null;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ReportModerationLogResponse {
+  id: string;
+  moderationReportId: string;
+  actor: UserSummaryResponse | null;
+  action: ReportModerationAction;
+  fromStatus: ReportStatus | null;
+  toStatus: ReportStatus;
+  note: string | null;
+  targetSnapshotAtAction: string;
+  createdAt: string;
+}
+
+export interface AdminModerationReportDetailResponse {
+  id: string;
+  targetType: ReportTargetType;
+  targetId: string;
+  reporter: UserSummaryResponse | null;
+  targetAuthor: UserSummaryResponse | null;
+  targetContentSnapshot: string;
+  currentTargetState: string;
+  currentTargetContent: string | null;
+  targetReviewEtag: string | null;
+  reasonType: ReportReasonType;
+  reasonDetail: string | null;
+  status: ReportStatus;
+  resolutionAction: ReportModerationAction | null;
+  resolutionNote: string | null;
+  resolvedBy: UserSummaryResponse | null;
+  resolvedAt: string | null;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+  logs: ReportModerationLogResponse[];
+}
+
+export interface AdminModerationReportDetailWithEtag {
+  report: AdminModerationReportDetailResponse;
+  etag: string | null;
+}
+
+export interface AdminModerationReportListParams {
+  status?: ReportStatus | null;
+  targetType?: ReportTargetType | null;
+  reasonType?: ReportReasonType | null;
+  page?: number;
+  size?: number;
+  sort?: "createdAt,asc" | "createdAt,desc" | "updatedAt,desc";
+}
+
+export interface AdminModerationReportListResult {
+  items: AdminModerationReportSummaryResponse[];
+  meta: {
+    page: number;
+    size: number;
+    totalElements: number;
+    totalPages: number;
+    hasNext: boolean;
+  };
+}
+
+export interface AdminModerateReportPayload {
+  action: ReportModerationAction;
+  note?: string | null;
+}
+
+export interface AdminReviewDetailResponse {
+  id: string;
+  recipeId: string;
+  recipeTitle: string;
+  recipeStatus: AdminRecipeStatus;
+  user: UserSummaryResponse | null;
+  rating: number;
+  comment: string | null;
+  moderationStatus: ReviewModerationStatus;
+  moderationReason: string | null;
+  moderatedBy: UserSummaryResponse | null;
+  moderatedAt: string | null;
+  version: number;
+  deletedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  recipeSummary: RecipeReviewSummaryResponse | null;
+}
+
+export interface AdminReviewDetailWithEtag {
+  review: AdminReviewDetailResponse;
+  etag: string | null;
+}
+
+export type ReviewAuditModerationAction =
+  | AdminModerationAction
+  | "RESTORE_REVIEW";
+
+export interface ReviewModerationLogResponse {
+  id: string;
+  reviewId: string;
+  recipeId: string;
+  actor: UserSummaryResponse | null;
+  action: ReviewAuditModerationAction;
+  fromStatus: string | null;
+  toStatus: string;
+  reason: string | null;
+  createdAt: string;
+}
+
+export interface AdminReviewModerationLogListResult {
+  items: ReviewModerationLogResponse[];
+  meta: {
+    page: number;
+    size: number;
+    totalElements: number;
+    totalPages: number;
+    hasNext: boolean;
+  };
+}
+
+export interface AdminRestoreReviewPayload {
+  reason?: string | null;
 }

@@ -55,6 +55,11 @@ public class OpenApiConfig {
             "GET /api/v1/recipes",
             "GET /api/v1/recipes/{slugOrId}",
             "GET /api/v1/recipes/{id}/cooking-mode",
+            "GET /api/v1/recipes/{recipeId}/reviews",
+            "GET /api/v1/recipes/{recipeId}/comments",
+            "GET /api/v1/community/posts",
+            "GET /api/v1/community/posts/{postId}",
+            "GET /api/v1/community/posts/{postId}/comments",
             "POST /api/v1/recipes/search/smart-ingredients",
             "POST /api/v1/auth/email/verify",
             "POST /api/v1/auth/email/resend",
@@ -93,9 +98,26 @@ public class OpenApiConfig {
             "PUT /api/v1/recipes/{id}",
             "POST /api/v1/recipes/{id}/submit-review",
             "DELETE /api/v1/recipes/{id}",
+            "POST /api/v1/recipes/{recipeId}/reviews",
+            "PUT /api/v1/recipes/{recipeId}/reviews/me",
+            "DELETE /api/v1/recipes/{recipeId}/reviews/me",
+            "POST /api/v1/recipes/{recipeId}/comments",
+            "PUT /api/v1/comments/{commentId}",
+            "DELETE /api/v1/comments/{commentId}",
+            "POST /api/v1/community/posts",
+            "PUT /api/v1/community/posts/{postId}",
+            "DELETE /api/v1/community/posts/{postId}",
+            "POST /api/v1/community/posts/{postId}/comments",
+            "PUT /api/v1/community/comments/{commentId}",
+            "DELETE /api/v1/community/comments/{commentId}",
+            "POST /api/v1/reports",
             "POST /api/v1/media/images",
             "POST /api/v1/admin/imports/preview",
-            "POST /api/v1/admin/imports/{batchId}/confirm"
+            "POST /api/v1/admin/imports/{batchId}/confirm",
+            "PUT /api/v1/meal-plans/{planId}/slots",
+            "POST /api/v1/shopping-lists",
+            "POST /api/v1/shopping-lists/generate-from-meal-plan",
+            "POST /api/v1/shopping-lists/{listId}/regenerate"
     );
 
     @Bean
@@ -108,7 +130,7 @@ public class OpenApiConfig {
                                 Cookly – Smart Recipe & Cooking Platform (Mỗi ngày một món ngon).
 
                                 Authentication & Authorization Tiers:
-                                - Public (GUEST): `/api/v1/health`, `/api/v1/auth/csrf`, public discovery GET endpoints (`/api/v1/categories`, `/api/v1/categories/{slug}`, `/api/v1/ingredients`, `/api/v1/recipes`, `/api/v1/recipes/{slugOrId}`, `/api/v1/recipes/{id}/cooking-mode`), public `POST /api/v1/recipes/search/smart-ingredients`, and public auth flows (`/register`, `/login`, `/refresh`, `/email/*`, `/password/forgot`, `/password/reset`, `/oauth/google`) do NOT require a Bearer token.
+                                - Public (GUEST): `/api/v1/health`, `/api/v1/auth/csrf`, public discovery GET endpoints (`/api/v1/categories`, `/api/v1/categories/{slug}`, `/api/v1/ingredients`, `/api/v1/recipes`, `/api/v1/recipes/{slugOrId}`, `/api/v1/recipes/{id}/cooking-mode`, `/api/v1/recipes/{recipeId}/reviews`, `/api/v1/recipes/{recipeId}/comments`, `/api/v1/community/posts/**`), public `POST /api/v1/recipes/search/smart-ingredients`, and public auth flows (`/register`, `/login`, `/refresh`, `/email/*`, `/password/forgot`, `/password/reset`, `/oauth/google`) do NOT require a Bearer token.
                                 - Authenticated (USER / ADMIN): Protected endpoints (such as `/api/v1/auth/me`, `/logout`, `/logout-all`, `/password/change`, `/api/v1/media/**`, and authenticated resource APIs) require `Authorization: Bearer <JWT>` (`bearerAuth`), verified against live PostgreSQL user status (`ACTIVE` & non-deleted) and authorities.
                                 - Admin (ADMIN): Endpoints under `/api/v1/admin/**` require `bearerAuth` AND `ROLE_ADMIN`.
                                 - Web Cookie + Signed Double-Submit CSRF Boundary: Web cookie flows require `HttpOnly` Host-only cookies (`__Host-cookly_sid`, `__Host-cookly_csrf_token` in production; `cookly_sid`, `cookly_csrf_token` in local HTTP dev), `cookly_refresh_token`, header `X-CSRF-TOKEN`, and an allowlisted `Origin`/`Referer`. Swagger UI `Authorize` applies `bearerAuth` only and does NOT replace Web Cookie + CSRF security.

@@ -334,6 +334,76 @@ app:
           cost: 1
           ttl-seconds: 900
           cooldown-seconds: 0
+        profile-write-user:
+          policy-version: 1
+          capacity: ${APP_PROFILE_WRITE_RATE_LIMIT_USER_CAPACITY:10}
+          refill-rate-per-second: ${APP_PROFILE_WRITE_RATE_LIMIT_USER_REFILL_PER_SECOND:0.2}
+          cost: 1
+          ttl-seconds: 900
+          cooldown-seconds: 0
+        profile-write-ip:
+          policy-version: 1
+          capacity: ${APP_PROFILE_WRITE_RATE_LIMIT_IP_CAPACITY:20}
+          refill-rate-per-second: ${APP_PROFILE_WRITE_RATE_LIMIT_IP_REFILL_PER_SECOND:0.3}
+          cost: 1
+          ttl-seconds: 900
+          cooldown-seconds: 0
+        interaction-write-user:
+          policy-version: 1
+          capacity: ${APP_INTERACTION_WRITE_RATE_LIMIT_USER_CAPACITY:40}
+          refill-rate-per-second: ${APP_INTERACTION_WRITE_RATE_LIMIT_USER_REFILL_PER_SECOND:1.0}
+          cost: 1
+          ttl-seconds: 300
+          cooldown-seconds: 0
+        interaction-write-ip:
+          policy-version: 1
+          capacity: ${APP_INTERACTION_WRITE_RATE_LIMIT_IP_CAPACITY:60}
+          refill-rate-per-second: ${APP_INTERACTION_WRITE_RATE_LIMIT_IP_REFILL_PER_SECOND:1.5}
+          cost: 1
+          ttl-seconds: 300
+          cooldown-seconds: 0
+        community-write-user:
+          policy-version: 1
+          capacity: ${APP_COMMUNITY_WRITE_RATE_LIMIT_USER_CAPACITY:25}
+          refill-rate-per-second: ${APP_COMMUNITY_WRITE_RATE_LIMIT_USER_REFILL_PER_SECOND:0.5}
+          cost: 1
+          ttl-seconds: 600
+          cooldown-seconds: 0
+        community-write-ip:
+          policy-version: 1
+          capacity: ${APP_COMMUNITY_WRITE_RATE_LIMIT_IP_CAPACITY:45}
+          refill-rate-per-second: ${APP_COMMUNITY_WRITE_RATE_LIMIT_IP_REFILL_PER_SECOND:1.0}
+          cost: 1
+          ttl-seconds: 600
+          cooldown-seconds: 0
+        report-create-user:
+          policy-version: 1
+          capacity: ${APP_REPORT_CREATE_RATE_LIMIT_USER_CAPACITY:15}
+          refill-rate-per-second: ${APP_REPORT_CREATE_RATE_LIMIT_USER_REFILL_PER_SECOND:0.1}
+          cost: 1
+          ttl-seconds: 1800
+          cooldown-seconds: 0
+        report-create-ip:
+          policy-version: 1
+          capacity: ${APP_REPORT_CREATE_RATE_LIMIT_IP_CAPACITY:30}
+          refill-rate-per-second: ${APP_REPORT_CREATE_RATE_LIMIT_IP_REFILL_PER_SECOND:0.25}
+          cost: 1
+          ttl-seconds: 1800
+          cooldown-seconds: 0
+        planner-write-user:
+          policy-version: 1
+          capacity: ${APP_PLANNER_WRITE_RATE_LIMIT_USER_CAPACITY:30}
+          refill-rate-per-second: ${APP_PLANNER_WRITE_RATE_LIMIT_USER_REFILL_PER_SECOND:0.75}
+          cost: 1
+          ttl-seconds: 600
+          cooldown-seconds: 0
+        planner-write-ip:
+          policy-version: 1
+          capacity: ${APP_PLANNER_WRITE_RATE_LIMIT_IP_CAPACITY:60}
+          refill-rate-per-second: ${APP_PLANNER_WRITE_RATE_LIMIT_IP_REFILL_PER_SECOND:1.5}
+          cost: 1
+          ttl-seconds: 600
+          cooldown-seconds: 0
       cleanup:
         enabled: ${APP_RATE_LIMIT_CLEANUP_ENABLED:true}
         interval-ms: ${APP_RATE_LIMIT_CLEANUP_INTERVAL_MS:60000}
@@ -414,6 +484,15 @@ app:
       lock-key: ${APP_IMPORT_CLEANUP_LOCK_KEY:91472041}
       lock-timeout-ms: ${APP_IMPORT_CLEANUP_LOCK_TIMEOUT_MS:1000}
       failure-log-cooldown-seconds: ${APP_IMPORT_CLEANUP_FAILURE_LOG_COOLDOWN_SECONDS:300}
+  notifications:
+    cleanup:
+      enabled: ${APP_NOTIFICATIONS_CLEANUP_ENABLED:true}
+      read-retention-days: ${APP_NOTIFICATIONS_READ_RETENTION_DAYS:90}
+      batch-size: ${APP_NOTIFICATIONS_CLEANUP_BATCH_SIZE:500}
+      max-batches-per-run: ${APP_NOTIFICATIONS_CLEANUP_MAX_BATCHES_PER_RUN:10}
+      interval-ms: ${APP_NOTIFICATIONS_CLEANUP_INTERVAL_MS:3600000}
+      initial-delay-ms: ${APP_NOTIFICATIONS_CLEANUP_INITIAL_DELAY_MS:180000}
+      failure-log-cooldown-seconds: ${APP_NOTIFICATIONS_CLEANUP_FAILURE_LOG_COOLDOWN_SECONDS:300}
 
 ---
 spring:

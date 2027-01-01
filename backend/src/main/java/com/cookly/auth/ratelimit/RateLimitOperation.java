@@ -19,7 +19,12 @@ public enum RateLimitOperation {
     RECIPE_WRITE(RateLimitFailureMode.FAIL_OPEN),
     MEDIA_UPLOAD(RateLimitFailureMode.FAIL_OPEN),
     IMPORT_PREVIEW(RateLimitFailureMode.FAIL_OPEN),
-    IMPORT_CONFIRM(RateLimitFailureMode.FAIL_OPEN);
+    IMPORT_CONFIRM(RateLimitFailureMode.FAIL_OPEN),
+    PROFILE_WRITE(RateLimitFailureMode.FAIL_OPEN),
+    INTERACTION_WRITE(RateLimitFailureMode.FAIL_OPEN),
+    COMMUNITY_WRITE(RateLimitFailureMode.FAIL_OPEN),
+    REPORT_CREATE(RateLimitFailureMode.FAIL_OPEN),
+    PLANNER_WRITE(RateLimitFailureMode.FAIL_OPEN);
 
     private final RateLimitFailureMode failureMode;
 

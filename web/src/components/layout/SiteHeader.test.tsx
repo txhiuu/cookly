@@ -71,31 +71,42 @@ describe("SiteHeader Global Navigation & Auth Integration", () => {
     expect(exploreLink).toHaveAttribute("href", "/explore");
     expect(exploreLink).not.toHaveAttribute("aria-current");
 
-    // Upcoming items stay visibly present in navigation without broken links to nonexistent routes
-    // and without leaking stale completed work-package hints.
-    for (const label of ["Danh mục món ăn", "Thực đơn"]) {
-      const btn = screen.getByRole("button", { name: new RegExp(label, "i") });
-      expect(btn).toBeDisabled();
-      expect(btn).toHaveAttribute("aria-disabled", "true");
-    }
-    expect(
-      screen.getByRole("button", { name: /Danh mục món ăn/i }),
-    ).toHaveAttribute("title", "Tính năng sắp ra mắt");
-    expect(
-      screen.getByRole("button", { name: /Thực đơn/i }),
-    ).toHaveAttribute("title", "Ra mắt ở Batch 05");
-    expect(document.body.innerHTML).not.toMatch(/WP03-/i);
+    // Upcoming items stay visibly present without broken links, while Batch 05
+    // Meal Planner (/meal-planner) and Shopping Lists (/shopping-lists) are live.
+    const upcomingCategoriesBtn = screen.getByRole("button", {
+      name: /Danh mục món ăn/i,
+    });
+    expect(upcomingCategoriesBtn).toBeDisabled();
+    expect(upcomingCategoriesBtn).toHaveAttribute("aria-disabled", "true");
+    expect(upcomingCategoriesBtn).toHaveAttribute(
+      "title",
+      "Tính năng sắp ra mắt",
+    );
+    expect(document.body.innerHTML).not.toMatch(/WP03-|Ra mắt ở Batch 05/i);
 
     const shareLink = screen.getByRole("link", { name: "Chia sẻ công thức" });
     expect(shareLink).toHaveAttribute("href", "/recipes/new");
 
+    const mealPlannerLink = screen.getByRole("link", { name: "Thực đơn" });
+    expect(mealPlannerLink).toHaveAttribute("href", "/meal-planner");
+    const shoppingListsLink = screen.getByRole("link", { name: "Đi chợ" });
+    expect(shoppingListsLink).toHaveAttribute("href", "/shopping-lists");
+
     const links = screen.getAllByRole("link");
     const hrefs = links.map((l) => l.getAttribute("href"));
     expect(hrefs).toContain("/explore");
+    expect(hrefs).toContain("/community");
+    expect(hrefs).toContain("/meal-planner");
+    expect(hrefs).toContain("/shopping-lists");
     expect(hrefs).toContain("/login");
     expect(hrefs).toContain("/register");
     expect(hrefs).toContain("/recipes/new");
-    expect(hrefs).not.toContain("/meal-planner");
+    expect(
+      screen.queryByRole("link", { name: "Thông báo" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Thông báo/i }),
+    ).not.toBeInTheDocument();
 
     const loginLink = screen.getByRole("link", { name: "Đăng nhập" });
     expect(loginLink).toHaveAttribute("href", "/login");
@@ -124,6 +135,10 @@ describe("SiteHeader Global Navigation & Auth Integration", () => {
       name: "Hồ sơ cá nhân của Nguyễn Minh",
     });
     expect(profileLink).toHaveAttribute("href", "/profile");
+    expect(screen.getByRole("link", { name: "Thông báo" })).toHaveAttribute(
+      "href",
+      "/notifications",
+    );
     expect(screen.getByText("Nguyễn Minh")).toBeInTheDocument();
     expect(screen.getByText("NM")).toBeInTheDocument();
 

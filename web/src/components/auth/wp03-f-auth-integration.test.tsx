@@ -127,10 +127,10 @@ describe("WP03-F End-to-End Integration with Real AuthProvider, CsrfService, Ref
         });
       }
 
-      if (config.url === "/auth/me") {
+      if (config.url === "/profile" || config.url === "/auth/me") {
         return buildAxiosResponse(config, 200, {
           success: true,
-          data: { ...USER_A, bio: "Hồ sơ thực tế từ GET /auth/me" },
+          data: { ...USER_A, bio: "Hồ sơ thực tế từ GET /profile" },
         });
       }
 
@@ -184,16 +184,16 @@ describe("WP03-F End-to-End Integration with Real AuthProvider, CsrfService, Ref
     // Renders immediately from login response without redundant /auth/me fetch
     expect(await screen.findByText("Đầu bếp gia đình.")).toBeInTheDocument();
 
-    // Clicking manual sync triggers GET /auth/me with Bearer token
+    // Clicking manual sync triggers GET /profile with Bearer token
     fireEvent.click(
       screen.getByRole("button", { name: "Làm mới từ máy chủ" }),
     );
     expect(
-      await screen.findByText("Hồ sơ thực tế từ GET /auth/me"),
+      await screen.findByText("Hồ sơ thực tế từ GET /profile"),
     ).toBeInTheDocument();
 
-    const meCall = recordedCalls.find((c) => c.url === "/auth/me");
-    expect(meCall?.authHeader).toBe("Bearer jwt-access-user-a");
+    const profileCall = recordedCalls.find((c) => c.url === "/profile");
+    expect(profileCall?.authHeader).toBe("Bearer jwt-access-user-a");
 
     // Verify zero storage leaks
     expect(window.localStorage.length).toBe(0);
@@ -274,7 +274,7 @@ describe("WP03-F End-to-End Integration with Real AuthProvider, CsrfService, Ref
         });
       }
 
-      if (config.url === "/auth/me") {
+      if (config.url === "/profile" || config.url === "/auth/me") {
         return buildAxiosResponse(config, 200, {
           success: true,
           data: activeUser,

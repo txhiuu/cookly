@@ -1,7 +1,12 @@
 import type { ApiResponse, PageMeta } from "@/types/api";
 
 export type RecipeDifficulty = "EASY" | "MEDIUM" | "HARD";
-export type RecipeStatus = "DRAFT" | "PENDING_REVIEW" | "PUBLISHED" | "REJECTED";
+export type RecipeStatus =
+  | "DRAFT"
+  | "PENDING_REVIEW"
+  | "PUBLISHED"
+  | "REJECTED"
+  | "ARCHIVED";
 export type RecipeSourceType = "MANUAL" | "IMPORT" | "USER_SUBMISSION";
 
 export interface CategorySummaryResponse {
@@ -53,6 +58,10 @@ export interface RecipeSummaryResponse {
   publishedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  favoriteCount?: number;
+  averageRating?: number;
+  reviewCount?: number;
+  viewerFavorited?: boolean | null;
 }
 
 export type PublicRecipeSortField =
@@ -74,10 +83,47 @@ export interface PublicRecipesQueryParams {
   difficulty?: RecipeDifficulty;
   maxCookTime?: number;
   maxCalories?: number;
+  minProteinG?: number;
+  maxCarbsG?: number;
+  maxFatG?: number;
+  hasNutrition?: boolean;
   tag?: string;
   page?: number;
   size?: number;
   sort?: `${PublicRecipeSortField},${PublicRecipeSortDirection}`;
+}
+
+export interface SmartIngredientSearchRequestPayload {
+  ingredientIds?: string[];
+  ingredientNames?: string[];
+}
+
+export interface AliasResolutionItem {
+  input: string;
+  ingredientId: string;
+  canonicalName: string;
+  matchedTerm: string;
+}
+
+export interface SmartIngredientSearchResult {
+  recipe: RecipeSummaryResponse;
+  matchedCount: number;
+  totalRequiredIngredients: number;
+  missingCount: number;
+  matchRatio: number | string;
+  matchedIngredients: string[];
+  missingIngredients: string[];
+  resolvedByAliases: AliasResolutionItem[];
+  unrecognizedInputs: string[];
+}
+
+export interface SmartIngredientSearchFetchResult {
+  ok: boolean;
+  items: SmartIngredientSearchResult[];
+  meta: PageMeta | null;
+  errorCode: string | null;
+  errorMessage: string | null;
+  retryAfterSeconds: number | null;
 }
 
 export type RecipeImageType = "COVER" | "GALLERY" | "STEP";
@@ -169,6 +215,10 @@ export interface RecipeDetailResponse {
   images: RecipeImageResponse[];
   nutrition: RecipeNutritionResponse | null;
   tags: TagResponse[];
+  favoriteCount?: number;
+  averageRating?: number;
+  reviewCount?: number;
+  viewerFavorited?: boolean | null;
 }
 
 /**
@@ -221,6 +271,14 @@ export interface PublicRecipeDetailFetchResult {
   ok: boolean;
   fetchStatus: PublicRecipeDetailFetchStatus;
   recipe: PublicRecipeDetail | null;
+  errorCode: string | null;
+  errorMessage: string | null;
+}
+
+export interface CookingModeFetchResult {
+  ok: boolean;
+  fetchStatus: PublicRecipeDetailFetchStatus;
+  cookingMode: CookingModeResponse | null;
   errorCode: string | null;
   errorMessage: string | null;
 }
